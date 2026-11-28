@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/styles.css?v=3">
+  <title>Pedidos de prueba — Myckprints</title>
+</head>
+<body>
+  <div class="notice">Myckprints · Sandbox</div>
+  <header class="wrap header">
+    <a class="brand" href="/" aria-label="Myckprints, inicio"><img src="/assets/logo-horizontal.png" width="878" height="262" alt=""></a>
+  </header>
+  <main class="wrap" style="padding-block: 28px">
+    <h1 style="font-size: clamp(36px, 7vw, 68px)">Pedidos de prueba</h1>
+    <div class="actions">
+      <label for="order-filter">Estado</label>
+      <select id="order-filter" style="width: auto; margin: 0">
+        <option value="">Todos</option>
+        <option value="pendiente">Pendientes</option>
+        <option value="pagado">Pagados</option>
+        <option value="no_aprobado">No aprobados</option>
+      </select>
+      <button class="button outline small" type="button" id="order-refresh">Actualizar</button>
+    </div>
+    <p id="email-config" style="margin-top: 12px" hidden>Los avisos por correo están pendientes de configuración.</p>
+    <p id="order-note" role="status" style="margin-top: 12px">Cargando pedidos…</p>
+    <div style="overflow-x: auto">
+      <table id="orders-table" hidden style="width: 100%; text-align: left; border-spacing: 12px">
+        <thead>
+          <tr>
+            <th scope="col">Fecha</th><th scope="col">Referencia</th><th scope="col">Producto</th>
+            <th scope="col">Piezas</th><th scope="col">Total (MXN)</th><th scope="col">Pago</th><th scope="col">Aviso</th>
+          </tr>
+        </thead>
+        <tbody id="order-rows"></tbody>
+      </table>
+    </div>
+    <div class="actions" id="order-pagination" hidden>
+      <button class="button outline small" type="button" id="order-prev">Anterior</button>
+      <span id="order-page"></span>
+      <button class="button outline small" type="button" id="order-next">Siguiente</button>
+    </div>
+  </main>
+  <script src="/pedidos-admin.js" defer></script>
+</body>
+</html>

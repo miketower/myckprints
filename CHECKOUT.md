@@ -1,6 +1,6 @@
 # Pagos de prueba en Myckprints
 
-Usa Node.js 20 o posterior para servir el sitio y la API desde el mismo origen. El checkout está disponible para la playera de manga corta ($180 MXN por pieza, mínimo 10), la playera de manga larga ($220 MXN por pieza, mínimo 12), la polo Dry Fit ($260 MXN por pieza, mínimo 12), la sudadera con capucha ($420 MXN por pieza, mínimo 10) y la sudadera sin capucha ($390 MXN por pieza, mínimo 10). La impresión en frente y reverso suma $40 MXN por prenda. La playera deportiva Dry Fit cuesta $200 MXN por pieza, con mínimo de 12. Las gorras de red DKPS 600 y 601 cuestan $90 MXN por pieza, con mínimo de 12 y solo impresión frontal. Los termos Kansas ($180 MXN) y Nevada ($250 MXN) tienen mínimo de 12 piezas y opciones de impresión a todo color y grabado láser. El envío fijo es de $150 MXN. El descuento por volumen se consulta por separado.
+Usa Node.js 24 o posterior para servir el sitio y la API desde el mismo origen. El checkout está disponible para la playera de manga corta ($180 MXN por pieza, mínimo 10), la playera de manga larga ($220 MXN por pieza, mínimo 12), la polo Dry Fit ($260 MXN por pieza, mínimo 12), la sudadera con capucha ($420 MXN por pieza, mínimo 10) y la sudadera sin capucha ($390 MXN por pieza, mínimo 10). La impresión en frente y reverso suma $40 MXN por prenda. La playera deportiva Dry Fit cuesta $200 MXN por pieza, con mínimo de 12. Las gorras de red DKPS 600 y 601 cuestan $90 MXN por pieza, con mínimo de 12 y solo impresión frontal. Los termos Kansas ($180 MXN) y Nevada ($250 MXN) tienen mínimo de 12 piezas y opciones de impresión a todo color y grabado láser. El envío fijo es de $150 MXN. El descuento por volumen se consulta por separado.
 
 Define estas variables en la terminal o en un gestor de secretos:
 
@@ -17,4 +17,26 @@ Guarda las credenciales fuera de Git. Si se usa un archivo local ignorado por Gi
 
 Para Mercado Pago, abre el sitio desde el mismo origen HTTPS configurado en `CHECKOUT_BASE_URL`. Usa cuentas de comprador de prueba. Checkout Pro muestra los medios que habilite Mercado Pago para la cuenta y el flujo. La opción OXXO se debe verificar con la cuenta de prueba y su confirmación puede llegar después de generar la referencia.
 
-La pantalla de regreso consulta al proveedor y admite volver a consultar. PayPal captura el pedido autorizado en el servidor. El mockup se mantiene en el navegador y, al confirmarse el pago de prueba, se muestra la referencia para compartir el diseño manualmente. Los pedidos de prueba son locales y no se procesan para producción. No hay confirmación en segundo plano mediante webhooks en esta versión.
+La pantalla de regreso consulta al proveedor y admite volver a consultar. PayPal captura el pedido autorizado en el servidor. El mockup se mantiene en el navegador y, al confirmarse el pago de prueba, se muestra la referencia para compartir el diseño manualmente. Los pedidos de prueba se guardan en SQLite y son exclusivos del sandbox. El servidor consulta en segundo plano los pedidos sin pago confirmado de los últimos siete días. Procesa hasta cinco por minuto y espacia las consultas por pedido al menos diez minutos. PayPal se captura únicamente si su API confirma la aprobación del comprador.
+
+
+## Panel y avisos de pedidos
+
+La base `orders.sqlite` se crea dentro de `CHECKOUT_ORDER_DIR`. En Lightsail, el servicio debe conservar `CHECKOUT_ORDER_DIR=/var/lib/myckprints` y una instancia de Node 24. Al arrancar, el servidor importa los JSON existentes sin sobrescribir pedidos de SQLite. Los pedidos pagados que se importan aparecen como históricos y no generan correos. Mantén los archivos de la base fuera de Git.
+
+Para activar el panel, añade a `/etc/myckprints.env` una contraseña aleatoria larga y, opcionalmente, un usuario. Puedes generar una contraseña con `openssl rand -hex 24`. Reinicia el servicio y entra a `https://myckprints.com/admin/pedidos`. En local puedes usar `http://localhost:3000/admin/pedidos` si el origen configurado es local.
+
+```dotenv
+ORDERS_ADMIN_USER=admin
+ORDERS_ADMIN_PASSWORD="TU_CONTRASEÑA_ALEATORIA"
+```
+
+Para enviar avisos, verifica tu dominio remitente en Resend y genera una clave con permisos de envío. Añade estas variables al mismo archivo protegido:
+
+```dotenv
+RESEND_API_KEY="TU_CLAVE_DE_ENVÍO"
+ORDERS_EMAIL_FROM="Myckprints <pedidos@myckprints.com>"
+ORDERS_EMAIL_TO="CORREO_QUE_RECIBIRÁ_LOS_AVISOS"
+```
+
+Aplica ambos cambios con `sudo systemctl restart myckprints`. El panel muestra pedidos pendientes, pagados y no aprobados. Cuando el proveedor confirma un pago, el servidor programa un correo que identifica el pedido como prueba. Los fallos de envío se reintentan y se pueden consultar con `sudo journalctl -u myckprints -n 50 --no-pager`. El panel marca el aviso como enviado cuando el servicio de correo acepta la solicitud.

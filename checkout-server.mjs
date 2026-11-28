@@ -1,9 +1,12 @@
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { capModels, checkoutProducts, poloColors, printLabels, tumblerModels, tumblerTechniques, unitPrice } from './pricing.js';
+
+import { openOrders, orderStatuses } from './orders-store.mjs';
+import { createOrderAlerts, orderDetails } from './order-alerts.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 3000);
@@ -11,7 +14,18 @@ const base = new URL(process.env.CHECKOUT_BASE_URL || `http://localhost:${port}/
 if (!['https:', 'http:'].includes(base.protocol) || (base.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(base.hostname)) || base.pathname !== '/' || base.search || base.hash || base.username || base.password) {
   throw new Error('CHECKOUT_BASE_URL debe ser un origen HTTPS o localhost para pruebas.');
 }
-const orders = resolve(process.env.CHECKOUT_ORDER_DIR || resolve(root, '.checkout-orders'));
+const ordersDir = resolve(process.env.CHECKOUT_ORDER_DIR || resolve(root, '.checkout-orders'));
+const store = await openOrders(ordersDir);
+const alerts = createOrderAlerts(store, base, {
+  key: process.env.RESEND_API_KEY,
+  sender: process.env.ORDERS_EMAIL_FROM,
+  recipient: process.env.ORDERS_EMAIL_TO,
+});
+const adminPassword = process.env.ORDERS_ADMIN_PASSWORD;
+const adminUser = process.env.ORDERS_ADMIN_USER || 'admin';
+const credentialHash = (value) => createHash('sha256').update(value).digest();
+const adminHash = adminPassword && credentialHash(`${adminUser}:${adminPassword}`);
+const localAddresses = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const mpToken = process.env.MERCADOPAGO_TEST_ACCESS_TOKEN;
 const paypalId = process.env.PAYPAL_SANDBOX_CLIENT_ID;
 const paypalSecret = process.env.PAYPAL_SANDBOX_CLIENT_SECRET;
@@ -19,7 +33,7 @@ const mpReady = Boolean(mpToken?.startsWith('TEST-') && base.protocol === 'https
 const paypalReady = Boolean(paypalId && paypalSecret);
 const mpApi = 'https://api.mercadopago.com';
 const paypalApi = 'https://api-m.sandbox.paypal.com';
-const staticFiles = new Set(['index.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js']);
+const staticFiles = new Set(['index.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'pedidos-admin.js']);
 const contentTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp' };
 
 class CheckoutError extends Error {
@@ -165,21 +179,30 @@ function json(response, status, payload) {
   response.end(JSON.stringify(payload));
 }
 
-async function saveOrder(order) {
-  const path = resolve(orders, `${order.id}.json`);
-  const temp = `${path}.${randomUUID()}.tmp`;
-  await writeFile(temp, JSON.stringify(order), { mode: 0o600, flag: 'wx' });
-  await rename(temp, path);
+function loadOrder(id) {
+  const order = typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id) && store.get(id);
+  if (!order) throw new CheckoutError(404, 'Pedido de prueba no encontrado.');
+  return order;
 }
 
-async function loadOrder(id) {
-  if (!/^[0-9a-f-]{36}$/.test(id || '')) throw new CheckoutError(404, 'Pedido de prueba no encontrado.');
-  try {
-    return JSON.parse(await readFile(resolve(orders, `${id}.json`), 'utf8'));
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    throw new CheckoutError(404, 'Pedido de prueba no encontrado.');
+function requireAdmin(request, response) {
+  if (!adminHash) throw new CheckoutError(404, 'Página no encontrada.');
+  if (!localAddresses.has(request.socket.remoteAddress) ||
+      (base.protocol === 'https:' && request.headers['x-forwarded-proto'] !== 'https')) {
+    throw new CheckoutError(403, 'Abre el panel desde el dominio HTTPS configurado.');
   }
+  const authorization = request.headers.authorization || '';
+  if (authorization.startsWith('Basic ') &&
+      timingSafeEqual(credentialHash(Buffer.from(authorization.slice(6), 'base64')), adminHash)) {
+    return true;
+  }
+  response.setHeader('WWW-Authenticate', 'Basic realm="Myckprints Pedidos", charset="UTF-8"');
+  json(response, 401, { error: 'Inicia sesión para consultar los pedidos.' });
+  return false;
+}
+
+function sendAlerts() {
+  alerts.flush().catch((error) => console.error('Avisos de pedidos:', error.message));
 }
 
 const statusChecks = new Map();
@@ -196,8 +219,10 @@ async function checkOrder(order, capture) {
     const status = order.provider === 'mercadopago'
       ? await verifyMercadoPago(order)
       : await verifyPayPal(order, capture);
-    if (status !== order.status) await saveOrder({ ...order, status });
-    return status;
+    if (status === order.status) return status;
+    const recorded = store.updateStatus(order, status);
+    if (recorded === 'pagado') sendAlerts();
+    return recorded;
   })();
   statusChecks.set(order.id, lookup);
   try {
@@ -207,9 +232,55 @@ async function checkOrder(order, capture) {
   }
 }
 
+let checkingPending = false;
+async function maintainOrders() {
+  sendAlerts();
+  if (checkingPending) return;
+  checkingPending = true;
+  try {
+    const now = Date.now();
+    const since = new Date(now - 7 * 86400000).toISOString();
+    const before = new Date(now - 10 * 60000).toISOString();
+    for (const order of store.dueForCheck(since, before, mpReady, paypalReady)) {
+      store.markChecked(order.id, new Date().toISOString());
+      try {
+        // PayPal is only captured after its API reports buyer approval.
+        await checkOrder(order, true);
+      } catch (error) {
+        console.warn('Reconsulta de pedido:', order.id, error.message);
+      }
+    }
+  } finally {
+    checkingPending = false;
+  }
+}
+
 async function handle(request, response) {
   const url = new URL(request.url, base);
   const { pathname } = url;
+  if (pathname === '/admin/pedidos' && request.method === 'GET') {
+    if (!requireAdmin(request, response)) return;
+    const body = await readFile(resolve(root, 'pedidos-admin.html'));
+    response.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+      'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
+    });
+    return response.end(body);
+  }
+  if (pathname === '/api/admin/pedidos' && request.method === 'GET') {
+    if (!requireAdmin(request, response)) return;
+    const status = url.searchParams.get('estado');
+    const page = Number(url.searchParams.get('pagina') ?? 1);
+    if ((status && !orderStatuses.includes(status)) || !Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger((page - 1) * 50)) {
+      throw new CheckoutError(400, 'El filtro o la página no son válidos.');
+    }
+    const rows = store.list(status || null, (page - 1) * 50);
+    return json(response, 200, {
+      orders: rows.slice(0, 50).map(({ order, emailState }) => ({ ...orderDetails(order), emailState })),
+      hasMore: rows.length > 50,
+      emailConfigured: alerts.configured,
+    });
+  }
   if (pathname === '/api/checkout/config' && request.method === 'GET') {
     return json(response, 200, { mercadopago: mpReady, paypal: paypalReady });
   }
@@ -249,7 +320,7 @@ async function handle(request, response) {
       status: 'pendiente', createdAt: new Date().toISOString(),
     };
     const payment = await createPayment(order, orderPricing);
-    await saveOrder({ ...order, providerId: payment.providerId });
+    store.create({ ...order, providerId: payment.providerId });
     return json(response, 201, { url: payment.url });
   }
   if (pathname === '/api/checkout/status' && ['GET', 'POST'].includes(request.method)) {
@@ -273,7 +344,10 @@ async function handle(request, response) {
   response.end(body);
 }
 
-await mkdir(orders, { recursive: true, mode: 0o700 });
+setInterval(() => {
+  maintainOrders().catch((error) => console.error('Revisión de pedidos:', error.message));
+}, 60000).unref();
+sendAlerts();
 createServer((request, response) => {
   handle(request, response).catch((error) => {
     if (error instanceof CheckoutError) return json(response, error.status, { error: error.message });
