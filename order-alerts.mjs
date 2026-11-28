@@ -1,3 +1,4 @@
+import { buyerEmailHtml } from './buyer-email.mjs';
 import { checkoutProducts, printLabels, tumblerTechniques } from './pricing.js';
 
 const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
@@ -37,6 +38,17 @@ export function createOrderAlerts(store, base, { key, sender, recipient }) {
     const url = new URL(buyer ? '/checkout.html' : '/admin/pedidos', base);
     if (buyer) url.searchParams.set('pedido', item.id);
     return {
+      ...(buyer && {
+        html: buyerEmailHtml({
+          name: order.customer.name,
+          folio: order.folio || item.id,
+          lines: (order.items ?? [{ title: item.product, quantity: item.quantity, color: item.color, finish: item.finish }])
+            .map(({ title, quantity, color, finish }) => ({ title, quantity, detail: [color, finish].filter(Boolean).join(' · ') })),
+          total: `${money.format(item.total)} MXN`,
+          provider: item.provider,
+          trackingUrl: url,
+        }),
+      }),
       from: sender,
       to: [buyer ? order.customer.email : recipient],
       subject: buyer ? `Myckprints · Pago de prueba confirmado · ${order.folio}` : 'Myckprints · Pedido de prueba pagado',

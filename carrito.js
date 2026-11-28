@@ -1,3 +1,4 @@
+import { populateShippingStates } from './shipping-mexico.js';
 import { cartItems, cartUploadLimit, rememberCartPayment, removeCartItem, updateCartQuantity } from './cart-store.js';
 import { capModels, checkoutProducts, printLabels, tumblerModels, tumblerTechniques, unitPrice } from './pricing.js?v=10';
 
@@ -6,6 +7,7 @@ const content = document.querySelector('#cart-content');
 const message = document.querySelector('#cart-message');
 const status = document.querySelector('#checkout-status');
 const shippingForm = document.querySelector('#shipping-form');
+populateShippingStates(shippingForm.elements.region);
 const providers = document.querySelectorAll('[data-payment]');
 const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
 const shipping = checkoutProducts.get('playeras').shipping;

@@ -5,27 +5,53 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="assets/favicon.png">
-  <link rel="stylesheet" href="styles.css?v=3">
-  <link rel="stylesheet" href="mockup.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="checkout-tracking.css">
   <title>Seguimiento del pedido — Myckprints</title>
 </head>
 <body>
-  <div class="notice">Pago de prueba</div>
+  <div class="notice">Pedido de prueba</div>
   <header class="wrap header">
     <a class="brand" href="./" aria-label="Myckprints, inicio"><img src="assets/logo-horizontal.png" width="878" height="262" alt=""></a>
     <a class="button outline small" href="./#productos">Volver al catálogo</a>
   </header>
-  <main class="wrap mockup">
-    <h1>Seguimiento del pedido</h1>
-    <p id="checkout-result" role="status">Consultando el pago de prueba…</p>
-    <p id="checkout-reference" hidden></p>
-    <p id="checkout-fulfillment" hidden></p>
-    <div class="actions">
-      <button type="button" class="button outline" id="checkout-refresh">Volver a consultar</button>
-      <a class="button dark" id="checkout-design" href="https://wa.me/528135453525" target="_blank" rel="noopener" hidden>Compartir mi diseño por WhatsApp ↗</a>
+  <main class="wrap tracking">
+    <div class="tracking-heading">
+      <h1>Seguimiento del pedido</h1>
+      <p id="checkout-reference" class="tracking-reference" hidden></p>
     </div>
-    <noscript>Activa JavaScript para consultar el estado del pago.</noscript>
+    <section class="tracking-card" aria-labelledby="tracking-title">
+      <h2 id="tracking-title">Estado de tu pedido</h2>
+      <p id="checkout-result" role="status">Consultando el pedido de prueba…</p>
+      <ol id="checkout-timeline" class="tracking-timeline" aria-label="Progreso del pedido" hidden>
+        <li data-step="received">
+          <span class="tracking-marker" aria-hidden="true">1</span>
+          <div><strong>Pedido registrado</strong><span class="tracking-meta"></span></div>
+        </li>
+        <li data-step="paid">
+          <span class="tracking-marker" aria-hidden="true">2</span>
+          <div><strong>Pago confirmado</strong><span class="tracking-meta"></span></div>
+        </li>
+        <li data-step="preparing">
+          <span class="tracking-marker" aria-hidden="true">3</span>
+          <div><strong>En preparación</strong><span class="tracking-meta"></span></div>
+        </li>
+        <li data-step="shipped">
+          <span class="tracking-marker" aria-hidden="true">4</span>
+          <div><strong>Enviado</strong><span class="tracking-meta"></span></div>
+        </li>
+        <li data-step="delivered">
+          <span class="tracking-marker" aria-hidden="true">5</span>
+          <div><strong>Entregado</strong><span class="tracking-meta"></span></div>
+        </li>
+      </ol>
+      <div class="actions">
+        <button type="button" class="button outline small" id="checkout-refresh">Actualizar estado</button>
+        <a class="button dark small" id="checkout-design" href="https://wa.me/528135453525" target="_blank" rel="noopener" hidden>Compartir mi diseño por WhatsApp ↗</a>
+      </div>
+      <noscript>Activa JavaScript para consultar el estado del pedido.</noscript>
+    </section>
   </main>
-  <script type="module" src="checkout.js?v=4"></script>
+  <script type="module" src="checkout.js?v=5"></script>
 </body>
 </html>

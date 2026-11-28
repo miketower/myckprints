@@ -5,13 +5,41 @@ const token = callback.get('token');
 const canceled = callback.get('cancelado') === '1';
 const result = document.querySelector('#checkout-result');
 const reference = document.querySelector('#checkout-reference');
-const fulfillment = document.querySelector('#checkout-fulfillment');
+const timeline = document.querySelector('#checkout-timeline');
+const stages = [...timeline.querySelectorAll('li')];
+const stageIndexes = { recibido: 1, en_preparacion: 2, enviado: 3, entregado: 4 };
+const date = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Mexico_City',
+});
+
+function renderTimeline(order) {
+  const { stage, receivedAt, paidAt, preparingAt, shippedAt, deliveredAt } = order.tracking ?? {};
+  const dates = [receivedAt, paidAt, preparingAt, shippedAt, deliveredAt];
+  const current = order.status === 'pagado' ? stageIndexes[stage] ?? 1 : 1;
+  for (const [index, step] of stages.entries()) {
+    const failed = order.status === 'no_aprobado' && index === 1;
+    const complete = index < current || (index === current && order.status === 'pagado' && (index === 1 || index === 4));
+    step.dataset.state = failed ? 'failed' : complete ? 'complete' : index === current ? 'current' : 'pending';
+    if (index === current) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+    step.querySelector('.tracking-marker').textContent = failed ? '×' : complete ? '✓' : String(index + 1);
+    const timestamp = new Date(dates[index] || '');
+    const when = Number.isNaN(timestamp.getTime()) ? '' : date.format(timestamp);
+    const label = failed ? 'Pago no aprobado'
+      : index === current && order.status === 'pendiente' ? 'Por confirmar'
+      : index === current && !complete ? 'Estado actual'
+      : complete ? 'Completado'
+      : 'Pendiente';
+    step.querySelector('.tracking-meta').textContent = [label, when && (complete || index === current) ? when : ''].filter(Boolean).join(' · ');
+  }
+  timeline.hidden = false;
+}
 const refresh = document.querySelector('#checkout-refresh');
 const design = document.querySelector('#checkout-design');
 
 async function checkStatus() {
   refresh.disabled = true;
-  fulfillment.hidden = true;
+  timeline.hidden = true;
   result.textContent = 'Consultando el pago de prueba…';
   try {
     const url = new URL('api/checkout/status', window.location.href);
@@ -28,13 +56,10 @@ async function checkStatus() {
     if (!response.ok) throw new Error(order.error);
     reference.textContent = `${order.folio ? 'Folio Myckprints' : 'Referencia del pedido'}: ${order.folio || order.id}`;
     reference.hidden = false;
-    if (order.fulfillment) {
-      fulfillment.textContent = `Estado del pedido: ${order.fulfillment}`;
-      fulfillment.hidden = false;
-    }
+    renderTimeline(order);
     if (order.status === 'pagado') {
       clearPaidCartItems(id).catch(() => {});
-      result.textContent = 'El proveedor confirmó el pago de prueba. Ningún pedido de prueba se prepara ni se envía.';
+      result.textContent = 'Pago de prueba confirmado. Los estados de preparación y envío son de demostración.';
       if (order.designSaved) {
         result.textContent += ' Tus archivos de diseño quedaron asociados al pedido.';
       } else {

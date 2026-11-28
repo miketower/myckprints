@@ -40,7 +40,7 @@ const mpReady = Boolean(mpToken?.startsWith('TEST-') && base.protocol === 'https
 const paypalReady = Boolean(paypalId && paypalSecret);
 const mpApi = 'https://api.mercadopago.com';
 const paypalApi = 'https://api-m.sandbox.paypal.com';
-const staticFiles = new Set(['index.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'pedidos-admin.js', 'carrito.html', 'carrito.js', 'cart-store.js', 'assets/logo-mercadopago.svg', 'assets/logo-paypal.svg']);
+const staticFiles = new Set(['index.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'checkout-tracking.css', 'pedidos-admin.js', 'carrito.html', 'carrito.js', 'cart-store.js', 'shipping-mexico.js', 'assets/logo-mercadopago.svg', 'assets/logo-paypal.svg']);
 const contentTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 
 class CheckoutError extends Error {
@@ -420,7 +420,7 @@ async function handle(request, response) {
     const lines = rawItems.map(validateLine);
     if (!(provider === 'paypal' ? paypalReady : mpReady)) throw new CheckoutError(503, 'Este método aún no tiene configuración de prueba.');
     const customer = validateCustomer(customerInput);
-    if (!customer) throw new CheckoutError(400, 'Completa el nombre, correo y dirección de envío con datos válidos.');
+    if (!customer) throw new CheckoutError(400, 'Completa el nombre, correo y una dirección de envío válida en México.');
     const shipping = lines[0].shipping;
     const order = {
       id: randomUUID(), folio: `MYCK-${randomBytes(8).toString('hex').toUpperCase()}`,
@@ -453,10 +453,19 @@ async function handle(request, response) {
       throw new CheckoutError(400, 'No se pudo verificar la aprobación de PayPal.');
     }
     const status = await checkOrder(order, request.method === 'POST');
-    const fulfillment = status === 'pagado' && order.customer ? store.get(order.id).fulfillment || 'recibido' : null;
+    const recorded = store.get(order.id);
+    const fulfillment = status === 'pagado' && recorded.customer ? recorded.fulfillment || 'recibido' : null;
     return json(response, 200, {
       id: order.id, status, folio: order.folio ?? null,
       fulfillment: fulfillment ? fulfillmentLabels[fulfillment] : null,
+      tracking: {
+        stage: fulfillment,
+        receivedAt: recorded.createdAt,
+        paidAt: recorded.paidAt ?? null,
+        preparingAt: recorded.tracking?.en_preparacion ?? null,
+        shippedAt: recorded.tracking?.enviado ?? null,
+        deliveredAt: recorded.tracking?.entregado ?? null,
+      },
       designSaved: Boolean(order.designs),
     });
   }

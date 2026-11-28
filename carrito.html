@@ -35,9 +35,9 @@
             <textarea id="customer-address" name="address" rows="2" autocomplete="street-address" required maxlength="250"></textarea>
             <div class="shipping-grid">
               <div><label for="customer-city">Ciudad o municipio</label><input id="customer-city" name="city" autocomplete="address-level2" required maxlength="90"></div>
-              <div><label for="customer-region">Estado o región</label><input id="customer-region" name="region" autocomplete="address-level1" required maxlength="90"></div>
+              <div><label for="customer-region">Estado</label><select id="customer-region" name="region" autocomplete="address-level1" required><option value="">Selecciona un estado</option></select></div>
               <div><label for="customer-postal">Código postal</label><input id="customer-postal" name="postal" autocomplete="postal-code" required maxlength="16"></div>
-              <div><label for="customer-country">País</label><input id="customer-country" name="country" value="México" autocomplete="country-name" required maxlength="90"></div>
+              <div><label for="customer-country">País</label><input id="customer-country" name="country" value="México" readonly></div>
             </div>
             <p class="file-help">Enviaremos a este correo el folio y el enlace de seguimiento al confirmar el pago.</p>
           </form>
@@ -50,6 +50,6 @@
     </div>
     <noscript>Activa JavaScript para abrir tu carrito.</noscript>
   </main>
-  <script type="module" src="carrito.js"></script>
+  <script type="module" src="carrito.js?v=2"></script>
 </body>
 </html>

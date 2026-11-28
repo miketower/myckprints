@@ -1,3 +1,5 @@
+import { mexicoStates } from './shipping-mexico.js';
+
 export const fulfillmentLabels = Object.freeze({
   recibido: 'Pedido recibido',
   en_preparacion: 'En preparación',
@@ -17,5 +19,6 @@ export function validateCustomer(input) {
     customer[name] = name === 'address' ? value : value.replace(/\s+/g, ' ');
   }
   if (!/^[^\s@<>(),;:\\"]+@[^\s@<>(),;:\\"]+\.[^\s@<>(),;:\\"]+$/.test(customer.email)) return null;
+  if (customer.country !== 'México' || !mexicoStates.includes(customer.region)) return null;
   return customer;
 }

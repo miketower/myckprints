@@ -1,3 +1,4 @@
+import { populateShippingStates } from './shipping-mexico.js';
 import { addCartItem } from './cart-store.js';
 import { capColorNames, capModels, checkoutProducts, extraPrintPrice, poloColors, tumblerColorNames, tumblerModels, tumblerTechniques, unitPrice } from './pricing.js?v=10';
 
@@ -208,6 +209,7 @@ function initializeEditor(product) {
     quantity.max = 10000;
     const checkoutStatus = document.querySelector('#checkout-status');
     const shippingForm = document.querySelector('#shipping-form');
+    populateShippingStates(shippingForm.elements.region);
     const cartButton = document.querySelector('#add-to-cart');
     const cartFeedback = document.querySelector('#cart-feedback');
     shippingForm.addEventListener('submit', (event) => event.preventDefault());

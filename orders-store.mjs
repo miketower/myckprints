@@ -129,7 +129,8 @@ export async function openOrders(directory, legacyDir) {
   const buyerSent = db.prepare("UPDATE buyer_emails SET state = 'enviado', next_attempt = NULL WHERE order_id = ?");
   const buyerRetry = db.prepare('UPDATE buyer_emails SET attempts = ?, next_attempt = ? WHERE order_id = ?');
   const fulfillment = db.prepare(`
-    UPDATE orders SET payload = json_set(payload, '$.fulfillment', ?)
+    UPDATE orders SET payload = json_set(payload, '$.fulfillment', ?,
+      ?, COALESCE(json_extract(payload, ?), ?))
     WHERE id = ? AND status = 'pagado' AND json_type(payload, '$.customer.email') = 'text'
   `);
   const sent = db.prepare("UPDATE orders SET email_state = 'enviado', email_next = NULL WHERE id = ?");
@@ -142,7 +143,8 @@ export async function openOrders(directory, legacyDir) {
       return row ? JSON.parse(row.payload) : null;
     },
     updateStatus(order, status) {
-      change.run(status, JSON.stringify({ ...order, status }), status, order.id);
+      const paid = status === 'pagado' ? { paidAt: new Date().toISOString() } : {};
+      change.run(status, JSON.stringify({ ...order, ...paid, status }), status, order.id);
       return this.get(order.id).status;
     },
     list(status, offset) {
@@ -154,7 +156,10 @@ export async function openOrders(directory, legacyDir) {
       return checks.all(since, before, Number(mp), Number(paypal)).map(({ payload }) => JSON.parse(payload));
     },
     markChecked(id, time) { checked.run(time, id); },
-    setFulfillment(id, status) { return fulfillment.run(status, id).changes > 0; },
+    setFulfillment(id, status) {
+      const path = `$.tracking.${status}`;
+      return fulfillment.run(status, path, path, new Date().toISOString(), id).changes > 0;
+    },
     dueForEmail(now, buyer = false) {
       return (buyer ? buyerEmails : emails).all(now).map(({ payload, email_attempts }) => ({ order: JSON.parse(payload), attempts: email_attempts }));
     },
