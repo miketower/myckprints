@@ -92,6 +92,11 @@
             <dt><strong>Total</strong></dt><dd><output id="order-total" for="order-quantity"></output></dd>
           </dl>
           <p class="file-help">Antes de pagar, carga un diseño por cada lado que quieras imprimir. El pedido guardará los archivos y las vistas previas.</p>
+          <div class="actions">
+            <button class="button dark" type="button" id="add-to-cart">Agregar al carrito</button>
+            <a class="button outline" href="carrito.html">Ver carrito</a>
+          </div>
+          <p class="file-help" id="cart-feedback" role="status"></p>
           <form class="shipping-form" id="shipping-form">
             <h3>Datos de envío</h3>
             <label for="customer-name">Nombre completo</label>
@@ -119,6 +124,6 @@
       </section>
     </div>
   </main>
-  <script type="module" src="mockup.js?v=22"></script>
+  <script type="module" src="mockup.js?v=23"></script>
 </body>
 </html>

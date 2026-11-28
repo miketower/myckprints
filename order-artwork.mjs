@@ -24,16 +24,17 @@ async function readImage(file, max, preview = false) {
   return { ext, data, mime: file.type };
 }
 
-export async function readArtwork(form, printSides) {
+export async function readArtwork(form, printSides, prefix = '') {
   const designs = [];
   for (const side of printSideKeys(printSides)) {
-    const originals = form.getAll(`original-${side}`);
-    const previews = form.getAll(`preview-${side}`);
+    const key = prefix + side;
+    const originals = form.getAll(`original-${key}`);
+    const previews = form.getAll(`preview-${key}`);
     if (originals.length !== 1 || previews.length !== 1) return null;
     const original = await readImage(originals[0], 10 * mib);
     const preview = await readImage(previews[0], 2 * mib, true);
     if (!original || !preview) return null;
-    designs.push({ side, original, preview });
+    designs.push({ side: key, original, preview });
   }
   return designs;
 }

@@ -54,3 +54,10 @@ Con `CHECKOUT_ORDER_DIR=/var/lib/myckprints` en Lightsail, los archivos se guard
 Antes de pagar se solicitan el nombre, el correo y la dirección de envío. Los datos aparecen en **Ver pedido** dentro del panel privado. En pedidos pagados, el administrador puede actualizar el estado de preparación y envío.
 
 Al confirmarse el pago se envía un correo al comprador con el folio Myckprints y un enlace privado para consultar el estado del pedido. Se reutilizan `RESEND_API_KEY` y `ORDERS_EMAIL_FROM`. `ORDERS_EMAIL_TO` sigue siendo el destinatario del aviso a la tienda. Ambos avisos se registran y se reintentan por separado. El correo y la página indican que el pedido es de prueba.
+
+
+## Carrito
+
+El carrito guarda en el navegador hasta cuatro líneas personalizadas y sus archivos. Cada línea conserva su mínimo, modelo, color, técnica y diseños. El checkout valida cada línea en el servidor, cobra el envío fijo de $150 MXN una vez y genera un folio para todo el pedido. El límite combinado de envío de archivos es 48 MB.
+
+El panel y los correos desglosan los productos. En el detalle privado se pueden descargar los originales y las vistas por línea. El navegador quita del carrito las líneas del pedido cuando consulta el pago y lo encuentra confirmado, y conserva las que se hayan modificado mientras tanto.

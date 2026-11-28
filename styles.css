@@ -167,3 +167,7 @@ footer{padding-right:65px}
 }
 .button .social-icon{margin-right:0}
 .whatsapp-button .social-icon{width:33px;height:33px;margin-right:0}
+
+@media(max-width:620px){
+  .header:has(.cart-header-link) .button.dark{display:none}
+}

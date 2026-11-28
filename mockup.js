@@ -1,3 +1,4 @@
+import { addCartItem } from './cart-store.js';
 import { capColorNames, capModels, checkoutProducts, extraPrintPrice, poloColors, tumblerColorNames, tumblerModels, tumblerTechniques, unitPrice } from './pricing.js?v=10';
 
 // Approximate screen colors sampled from the JHK TSRA150 reference.
@@ -207,13 +208,67 @@ function initializeEditor(product) {
     quantity.max = 10000;
     const checkoutStatus = document.querySelector('#checkout-status');
     const shippingForm = document.querySelector('#shipping-form');
+    const cartButton = document.querySelector('#add-to-cart');
+    const cartFeedback = document.querySelector('#cart-feedback');
     shippingForm.addEventListener('submit', (event) => event.preventDefault());
     const paymentButtons = document.querySelectorAll('[data-payment]');
     let providers = {};
     let processing = false;
 
     function updatePaymentButtons() {
-      for (const button of paymentButtons) {
+      function checkoutSides() {
+      const selected = printSides.value === 'ambos' ? ['frente', 'reverso'] : [printSides.value];
+      const missing = selected.find((key) => !views[key].file || views[key].uploading);
+      if (!missing) return selected;
+      const message = `Carga el diseño del ${missing} antes de continuar.`;
+      cartFeedback.textContent = checkoutStatus.textContent = message;
+      if (missing !== side) {
+        side = missing;
+        showSide();
+      }
+      fileInput.focus();
+      return null;
+    }
+
+    async function collectDesigns(selectedSides) {
+      const designs = {};
+      for (const key of selectedSides) {
+        const view = views[key];
+        const photo = new Image();
+        photo.src = templateUrl(key);
+        await photo.decode();
+        designs[key] = { original: view.file, preview: await pngBlob(composeMockup(view, photo, key)) };
+      }
+      return designs;
+    }
+
+    cartButton.addEventListener('click', async () => {
+      if (processing || !quantity.reportValidity()) return;
+      const selected = checkoutSides();
+      if (!selected) return;
+      processing = true;
+      editor.inert = true;
+      cartFeedback.textContent = 'Guardando producto en el carrito…';
+      try {
+        const item = {
+          id: crypto.randomUUID(), revision: 0, createdAt: Date.now(),
+          product: slug, quantity: quantity.valueAsNumber, color, model,
+          technique: isTumbler ? technique : undefined, printSides: printSides.value,
+          designs: await collectDesigns(selected),
+        };
+        await addCartItem(item);
+        cartFeedback.textContent = 'Producto agregado al carrito.';
+        window.location.assign('carrito.html');
+      } catch (error) {
+        cartFeedback.textContent = error.message || 'No se pudo guardar el producto.';
+      } finally {
+        editor.inert = false;
+        processing = false;
+        updatePaymentButtons();
+      }
+    });
+
+    for (const button of paymentButtons) {
         button.disabled = processing || !quantity.validity.valid || !providers[button.dataset.payment];
       }
     }
@@ -236,17 +291,8 @@ function initializeEditor(product) {
     for (const button of paymentButtons) {
       button.addEventListener('click', async () => {
         if (processing || !quantity.reportValidity()) return;
-        const selectedSides = printSides.value === 'ambos' ? ['frente', 'reverso'] : [printSides.value];
-        const missing = selectedSides.find((key) => !views[key].file || views[key].uploading);
-        if (missing) {
-          checkoutStatus.textContent = `Carga el diseño del ${missing} antes de continuar al pago.`;
-          if (missing !== side) {
-            side = missing;
-            showSide();
-          }
-          fileInput.focus();
-          return;
-        }
+        const selectedSides = checkoutSides();
+        if (!selectedSides) return;
         if (!shippingForm.reportValidity()) {
           checkoutStatus.textContent = 'Completa los datos de envío para continuar.';
           return;
@@ -262,13 +308,8 @@ function initializeEditor(product) {
             provider: button.dataset.payment, product: slug, quantity: quantity.valueAsNumber,
             color, model, customer, technique: isTumbler ? technique : undefined, printSides: printSides.value,
           }));
-          for (const key of selectedSides) {
-            const view = views[key];
-            form.append(`original-${key}`, view.file);
-            const photo = new Image();
-            photo.src = templateUrl(key);
-            await photo.decode();
-            const preview = await pngBlob(composeMockup(view, photo, key));
+          for (const [key, { original, preview }] of Object.entries(await collectDesigns(selectedSides))) {
+            form.append(`original-${key}`, original);
             form.append(`preview-${key}`, preview, `${key}.png`);
           }
           const response = await fetch('api/checkout/orders', { method: 'POST', body: form });

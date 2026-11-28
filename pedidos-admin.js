@@ -95,11 +95,13 @@ async function showDesign(order) {
     const panel = document.createElement('section');
     panel.className = 'order-preview';
     const heading = document.createElement('h3');
-    heading.textContent = sideLabels[side];
+    const [index, key] = side.includes('-') ? side.split('-') : [null, side];
+    const line = index !== null ? order.items?.[Number(index)] : null;
+    heading.textContent = line ? `${line.title} · ${sideLabels[key]}` : sideLabels[key];
     const path = `/api/admin/pedidos/${encodeURIComponent(order.id)}/${encodeURIComponent(side)}`;
     const image = document.createElement('img');
     image.src = `${path}/preview`;
-    image.alt = `Vista previa del ${side} con el diseño aplicado`;
+    image.alt = `Vista previa · ${heading.textContent}`;
     image.width = image.height = 600;
     const actions = document.createElement('div');
     actions.className = 'actions';
@@ -117,6 +119,14 @@ async function showDesign(order) {
     panel.append(heading, image, actions);
     return panel;
   });
+  const breakdown = document.querySelector('#order-line-items');
+  breakdown.replaceChildren();
+  for (const line of order.items ?? []) {
+    const li = document.createElement('li');
+    li.textContent = `${line.quantity} × ${line.title} · ${line.color} · ${line.finish} · ${money.format(line.quantity * line.unit)}`;
+    breakdown.append(li);
+  }
+  breakdown.hidden = !order.items;
   designPictures.replaceChildren(...pictures);
   designDialog.showModal();
   if (!order.hasCustomer) return;

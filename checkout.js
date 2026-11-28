@@ -1,3 +1,4 @@
+import { clearPaidCartItems } from './cart-store.js';
 const callback = new URLSearchParams(window.location.search);
 const id = callback.get('pedido');
 const token = callback.get('token');
@@ -32,6 +33,7 @@ async function checkStatus() {
       fulfillment.hidden = false;
     }
     if (order.status === 'pagado') {
+      clearPaidCartItems(id).catch(() => {});
       result.textContent = 'El proveedor confirmó el pago de prueba. Ningún pedido de prueba se prepara ni se envía.';
       if (order.designSaved) {
         result.textContent += ' Tus archivos de diseño quedaron asociados al pedido.';

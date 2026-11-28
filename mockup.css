@@ -125,3 +125,12 @@
 .checkout-actions .payment-mp:hover:not(:disabled){background:#23c2f2}
 .checkout-actions .payment-paypal{background:#ffc439;color:#003087;border-color:#9b6b08}
 .checkout-actions .payment-paypal:hover:not(:disabled){background:#ffda76}
+
+#cart-items{display:grid;gap:16px}
+.cart-item{padding:16px}
+.cart-item h3{margin-bottom:8px}
+.cart-item p{margin-bottom:12px}
+.cart-previews{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.cart-previews img{width:86px;height:86px;border-radius:6px;border:1px solid #d8d3ca}
+.cart-item-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.cart-item-actions input{width:100px;margin:0}

@@ -8,6 +8,7 @@ import { capModels, checkoutProducts, poloColors, printLabels, tumblerModels, tu
 
 import { openOrders, orderStatuses } from './orders-store.mjs';
 import { createOrderAlerts, orderDetails } from './order-alerts.mjs';
+import { cartLimit, cartUploadLimit } from './cart-store.js';
 import { fulfillmentLabels, validateCustomer } from './checkout-customer.mjs';
 import { artworkPath, artworkRequestLimit, readArtwork, removeArtwork, saveArtwork } from './order-artwork.mjs';
 
@@ -39,7 +40,7 @@ const mpReady = Boolean(mpToken?.startsWith('TEST-') && base.protocol === 'https
 const paypalReady = Boolean(paypalId && paypalSecret);
 const mpApi = 'https://api.mercadopago.com';
 const paypalApi = 'https://api-m.sandbox.paypal.com';
-const staticFiles = new Set(['index.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'pedidos-admin.js', 'assets/logo-mercadopago.svg', 'assets/logo-paypal.svg']);
+const staticFiles = new Set(['index.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'pedidos-admin.js', 'carrito.html', 'carrito.js', 'cart-store.js', 'assets/logo-mercadopago.svg', 'assets/logo-paypal.svg']);
 const contentTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 
 class CheckoutError extends Error {
@@ -82,19 +83,17 @@ function approvalUrl(value, hosts) {
   return url.href;
 }
 
-async function createPayment(order, pricing) {
-  const itemName = order.model ? `${pricing.name} ${order.model}` : pricing.name;
-  const finish = order.technique ? tumblerTechniques.get(order.technique) : printLabels.get(order.printSides);
+async function createPayment(order, lines, shipping) {
+  const items = lines.map(({ product, title, finish, quantity, unit }) => ({
+    id: product, title: `${title} · ${finish}`, quantity, unit_price: unit, currency_id: 'MXN',
+  }));
   if (order.provider === 'mercadopago') {
     const data = await providerRequest(`${mpApi}/checkout/preferences`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${mpToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         external_reference: order.id,
-        items: [
-          { id: order.product, title: `${itemName} · ${finish}`, quantity: order.quantity, unit_price: unitPrice(pricing, order.printSides), currency_id: 'MXN' },
-          { id: 'envio', title: 'Envío', quantity: 1, unit_price: pricing.shipping, currency_id: 'MXN' },
-        ],
+        items: [...items, { id: 'envio', title: 'Envío', quantity: 1, unit_price: shipping, currency_id: 'MXN' }],
         back_urls: { success: returnUrl(order), pending: returnUrl(order), failure: returnUrl(order) },
       }),
     });
@@ -109,8 +108,17 @@ async function createPayment(order, pricing) {
       intent: 'CAPTURE',
       purchase_units: [{
         reference_id: order.id,
-        description: `${order.quantity} × ${itemName} · ${finish} · Envío incluido`,
-        amount: { currency_code: 'MXN', value: order.total.toFixed(2) },
+        description: order.items ? 'Pedido combinado Myckprints' : `${order.quantity} × ${items[0].title} · Envío incluido`,
+        amount: {
+          currency_code: 'MXN', value: order.total.toFixed(2),
+          breakdown: {
+            item_total: { currency_code: 'MXN', value: (order.total - shipping).toFixed(2) },
+            shipping: { currency_code: 'MXN', value: shipping.toFixed(2) },
+          },
+        },
+        items: items.map(({ title, quantity, unit_price }) => ({
+          name: title, quantity: String(quantity), unit_amount: { currency_code: 'MXN', value: unit_price.toFixed(2) },
+        })),
       }],
       payment_source: { paypal: { experience_context: {
         user_action: 'PAY_NOW', return_url: returnUrl(order), cancel_url: returnUrl(order, true),
@@ -191,10 +199,10 @@ async function readJson(request) {
   }
 }
 
-async function readCheckout(request) {
+async function readCheckout(request, limit = artworkRequestLimit) {
   const type = request.headers['content-type'];
   if (!type?.startsWith('multipart/form-data;')) throw new CheckoutError(415, 'Adjunta el diseño desde el editor.');
-  const body = await readBody(request, artworkRequestLimit);
+  const body = await readBody(request, limit);
   try {
     const form = await new Response(body, { headers: { 'Content-Type': type } }).formData();
     const order = form.get('order');
@@ -286,6 +294,42 @@ async function maintainOrders() {
   }
 }
 
+function validateLine(input) {
+  const { product, quantity, color, model, technique, printSides = 'frente' } = input || {};
+  const pricing = checkoutProducts.get(product);
+  if (!pricing) throw new CheckoutError(400, 'Este producto aún no está disponible para pagos de prueba.');
+  if (!Number.isInteger(quantity) || quantity < pricing.minimum || quantity > 10000) {
+    throw new CheckoutError(400, `Selecciona entre ${pricing.minimum} y 10,000 piezas para esta prueba.`);
+  }
+  const capModel = product === 'gorras' && typeof model === 'string' && Object.hasOwn(capModels, model) ? capModels[model] : null;
+  if (product === 'gorras' && (!capModel || printSides !== 'frente')) {
+    throw new CheckoutError(400, 'Selecciona el modelo DKPS 600 o 601 con impresión frontal.');
+  }
+  const tumbler = product === 'termos' && typeof model === 'string' && Object.hasOwn(tumblerModels, model) ? tumblerModels[model] : null;
+  if (product === 'termos' && (!tumbler || !tumblerTechniques.has(technique) || printSides !== 'frente')) {
+    throw new CheckoutError(400, 'Selecciona un modelo de termo y una técnica de personalización frontal.');
+  }
+  if (!printLabels.has(printSides)) throw new CheckoutError(400, 'Selecciona los lados a imprimir.');
+  const colorOptions = capModel?.colors ?? tumbler?.colors ?? pricing.colors ?? (product === 'playeras-polo' ? poloColors : null);
+  const validColor = typeof color === 'string' &&
+    (colorOptions ? Object.hasOwn(colorOptions, color) : /^[A-Z]{2,3}$/.test(color));
+  if (tumbler && !validColor) throw new CheckoutError(400, 'Selecciona un color disponible para el termo.');
+  if (capModel && !validColor) throw new CheckoutError(400, 'Selecciona un color disponible para el modelo de gorra.');
+  if (colorOptions && color != null && !validColor) {
+    throw new CheckoutError(400, 'Selecciona un color disponible para el producto.');
+  }
+  const variant = capModel ? model : tumbler?.name;
+  return {
+    product, title: variant ? `${pricing.name} ${variant}` : pricing.name, quantity, printSides,
+    ...(variant && { model: variant }),
+    ...(tumbler && { technique }),
+    finish: (tumbler ? tumblerTechniques.get(technique) : printLabels.get(printSides)),
+    color: validColor ? color : (pricing.defaultColor ?? (product === 'playeras' ? 'BK' : 'WH')),
+    unit: unitPrice(tumbler ?? pricing, printSides),
+    shipping: pricing.shipping,
+  };
+}
+
 async function handle(request, response) {
   const url = new URL(request.url, base);
   const { pathname } = url;
@@ -298,7 +342,7 @@ async function handle(request, response) {
     });
     return response.end(body);
   }
-  const artworkRoute = /^\/api\/admin\/pedidos\/([a-f0-9-]{36})\/(frente|reverso)\/(original|preview)$/.exec(pathname);
+  const artworkRoute = /^\/api\/admin\/pedidos\/([a-f0-9-]{36})\/((?:[0-3]-)?(?:frente|reverso))\/(original|preview)$/.exec(pathname);
   if (artworkRoute && request.method === 'GET') {
     if (!requireAdmin(request, response)) return;
     const [, id, side, kind] = artworkRoute;
@@ -354,7 +398,7 @@ async function handle(request, response) {
           ...orderDetails(order),
           folio: order.folio ?? null, fulfillment: order.fulfillment ?? null,
           hasCustomer: Boolean(customer), shippingAddress,
-          designSides: Object.keys(order.designs ?? {}), emailState, buyerEmailState,
+          designSides: Object.keys(order.designs ?? {}), items: order.items ?? null, emailState, buyerEmailState,
         };
       }),
       hasMore: rows.length > 50,
@@ -364,57 +408,43 @@ async function handle(request, response) {
   if (pathname === '/api/checkout/config' && request.method === 'GET') {
     return json(response, 200, { mercadopago: mpReady, paypal: paypalReady });
   }
-  if (pathname === '/api/checkout/orders' && request.method === 'POST') {
-    const { form, input } = await readCheckout(request);
-    const { provider, product, quantity, color, model, technique, customer: customerInput, printSides = 'frente' } = input || {};
-    const pricing = checkoutProducts.get(product);
-    if (!pricing) throw new CheckoutError(400, 'Este producto aún no está disponible para pagos de prueba.');
-    if (!Number.isInteger(quantity) || quantity < pricing.minimum || quantity > 10000) {
-      throw new CheckoutError(400, `Selecciona entre ${pricing.minimum} y 10,000 piezas para esta prueba.`);
-    }
-    const capModel = product === 'gorras' && typeof model === 'string' && Object.hasOwn(capModels, model) ? capModels[model] : null;
-    if (product === 'gorras' && (!capModel || printSides !== 'frente')) {
-      throw new CheckoutError(400, 'Selecciona el modelo DKPS 600 o 601 con impresión frontal.');
-    }
-    const tumbler = product === 'termos' && typeof model === 'string' && Object.hasOwn(tumblerModels, model) ? tumblerModels[model] : null;
-    if (product === 'termos' && (!tumbler || !tumblerTechniques.has(technique) || printSides !== 'frente')) {
-      throw new CheckoutError(400, 'Selecciona un modelo de termo y una técnica de personalización frontal.');
-    }
-    if (!printLabels.has(printSides)) throw new CheckoutError(400, 'Selecciona los lados a imprimir.');
+  if (['/api/checkout/orders', '/api/checkout/cart'].includes(pathname) && request.method === 'POST') {
+    const combined = pathname.endsWith('/cart');
+    const { form, input } = await readCheckout(request, combined ? cartUploadLimit : artworkRequestLimit);
+    const { provider, customer: customerInput } = input || {};
     if (!['mercadopago', 'paypal'].includes(provider)) throw new CheckoutError(400, 'Selecciona un método de pago.');
-    const colorOptions = capModel?.colors ?? tumbler?.colors ?? pricing.colors ?? (product === 'playeras-polo' ? poloColors : null);
-    const validColor = typeof color === 'string' &&
-      (colorOptions ? Object.hasOwn(colorOptions, color) : /^[A-Z]{2,3}$/.test(color));
-    if (tumbler && !validColor) throw new CheckoutError(400, 'Selecciona un color disponible para el termo.');
-    if (capModel && !validColor) throw new CheckoutError(400, 'Selecciona un color disponible para el modelo de gorra.');
-    if (colorOptions && color != null && !validColor) {
-      throw new CheckoutError(400, 'Selecciona un color disponible para el producto.');
+    const rawItems = combined ? input.items : [input];
+    if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > cartLimit) {
+      throw new CheckoutError(400, `Agrega entre 1 y ${cartLimit} productos personalizados.`);
     }
+    const lines = rawItems.map(validateLine);
     if (!(provider === 'paypal' ? paypalReady : mpReady)) throw new CheckoutError(503, 'Este método aún no tiene configuración de prueba.');
     const customer = validateCustomer(customerInput);
     if (!customer) throw new CheckoutError(400, 'Completa el nombre, correo y dirección de envío con datos válidos.');
-    const orderPricing = tumbler ? { ...pricing, unit: tumbler.unit } : pricing;
+    const shipping = lines[0].shipping;
     const order = {
       id: randomUUID(), folio: `MYCK-${randomBytes(8).toString('hex').toUpperCase()}`,
-      provider, product, quantity, printSides, customer,
-      ...(capModel && { model }),
-      ...(tumbler && { model: tumbler.name, technique }),
-      color: validColor ? color : (pricing.defaultColor ?? (product === 'playeras' ? 'BK' : 'WH')),
-      total: quantity * unitPrice(orderPricing, printSides) + pricing.shipping,
+      provider, customer,
+      ...(combined ? { items: lines } : lines[0]),
+      total: lines.reduce((sum, line) => sum + line.quantity * line.unit, shipping),
       status: 'pendiente', createdAt: new Date().toISOString(),
     };
-    const artwork = await readArtwork(form, printSides);
-    if (!artwork) throw new CheckoutError(400, 'Adjunta un diseño válido y una vista previa para cada lado que vas a imprimir.');
+    const artwork = [];
+    for (const [index, line] of lines.entries()) {
+      const files = await readArtwork(form, line.printSides, combined ? `${index}-` : '');
+      if (!files) throw new CheckoutError(400, `Falta un diseño válido para ${line.title}.`);
+      artwork.push(...files);
+    }
     const designs = await saveArtwork(artworkDir, order.id, artwork);
     let payment;
     try {
-      payment = await createPayment(order, orderPricing);
+      payment = await createPayment(order, lines, shipping);
       store.create({ ...order, providerId: payment.providerId, designs });
     } catch (error) {
       await removeArtwork(artworkDir, order.id);
       throw error;
     }
-    return json(response, 201, { url: payment.url });
+    return json(response, 201, { url: payment.url, id: order.id });
   }
   if (pathname === '/api/checkout/status' && ['GET', 'POST'].includes(request.method)) {
     const input = request.method === 'POST' ? await readJson(request) : { id: url.searchParams.get('pedido') };

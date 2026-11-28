@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="mockup.css?v=10">
+  <title>Carrito — Myckprints</title>
+</head>
+<body>
+  <header class="wrap header">
+    <a class="brand" href="./" aria-label="Myckprints, inicio"><img src="assets/logo-horizontal.png" width="878" height="262" alt=""></a>
+    <a class="button outline small" href="./#productos">← Seguir comprando</a>
+  </header>
+  <main class="wrap mockup">
+    <h1>Tu carrito</h1>
+    <p id="cart-message" role="status">Cargando carrito…</p>
+    <div class="editor" id="cart-content" hidden>
+      <section id="cart-items" aria-label="Productos en el carrito"></section>
+      <section class="editor-controls" aria-label="Resumen y envío">
+        <h2>Resumen del pedido</h2>
+        <dl class="order-summary">
+          <dt>Subtotal</dt><dd id="cart-subtotal"></dd>
+          <dt>Envío fijo</dt><dd id="cart-shipping"></dd>
+          <dt><strong>Total</strong></dt><dd><output id="cart-total"></output></dd>
+        </dl>
+          <form class="shipping-form" id="shipping-form">
+            <h3>Datos de envío</h3>
+            <label for="customer-name">Nombre completo</label>
+            <input id="customer-name" name="name" autocomplete="name" required maxlength="100">
+            <label for="customer-email">Correo electrónico</label>
+            <input id="customer-email" name="email" type="email" autocomplete="email" required maxlength="254">
+            <label for="customer-address">Calle, número y colonia</label>
+            <textarea id="customer-address" name="address" rows="2" autocomplete="street-address" required maxlength="250"></textarea>
+            <div class="shipping-grid">
+              <div><label for="customer-city">Ciudad o municipio</label><input id="customer-city" name="city" autocomplete="address-level2" required maxlength="90"></div>
+              <div><label for="customer-region">Estado o región</label><input id="customer-region" name="region" autocomplete="address-level1" required maxlength="90"></div>
+              <div><label for="customer-postal">Código postal</label><input id="customer-postal" name="postal" autocomplete="postal-code" required maxlength="16"></div>
+              <div><label for="customer-country">País</label><input id="customer-country" name="country" value="México" autocomplete="country-name" required maxlength="90"></div>
+            </div>
+            <p class="file-help">Enviaremos a este correo el folio y el enlace de seguimiento al confirmar el pago.</p>
+          </form>
+          <div class="checkout-actions actions" aria-label="Métodos de pago de prueba">
+            <button class="button payment-mp" type="button" data-payment="mercadopago" disabled><img src="assets/logo-mercadopago.svg" width="24" height="24" alt="">Mercado Pago</button>
+            <button class="button payment-paypal" type="button" data-payment="paypal" disabled><img src="assets/logo-paypal.svg" width="24" height="24" alt="">PayPal Checkout</button>
+          </div>
+          <p class="file-help" id="checkout-status" role="status">Modo de prueba. No se realizan cobros reales.</p>
+      </section>
+    </div>
+    <noscript>Activa JavaScript para abrir tu carrito.</noscript>
+  </main>
+  <script type="module" src="carrito.js"></script>
+</body>
+</html>

@@ -8,10 +8,10 @@ export function orderDetails(order) {
     id: order.id,
     status: order.status,
     createdAt: order.createdAt,
-    product: [product, order.model].filter(Boolean).join(' '),
+    product: order.items ? `Pedido combinado · ${order.items.length} productos` : [product, order.model].filter(Boolean).join(' '),
     finish: order.technique ? tumblerTechniques.get(order.technique) : printLabels.get(order.printSides),
     color: order.color,
-    quantity: order.quantity,
+    quantity: order.items ? order.items.reduce((sum, line) => sum + line.quantity, 0) : order.quantity,
     total: order.total,
     provider: order.provider === 'paypal' ? 'PayPal' : 'Mercado Pago',
   };
@@ -28,8 +28,9 @@ export function createOrderAlerts(store, base, { key, sender, recipient }) {
       `Folio Myckprints: ${order.folio || item.id}`,
       `Producto: ${item.product}`,
       `Cantidad: ${item.quantity}`,
-      `Personalización: ${item.finish || '—'}`,
-      `Color: ${item.color || '—'}`,
+      ...(order.items ? order.items.map((line) =>
+        `• ${line.quantity} × ${line.title} · ${line.color} · ${line.finish} · ${money.format(line.quantity * line.unit)} MXN`)
+        : [`Personalización: ${item.finish || '—'}`, `Color: ${item.color || '—'}`]),
       `Total: ${money.format(item.total)} MXN`,
       `Proveedor: ${item.provider}`,
     ];
