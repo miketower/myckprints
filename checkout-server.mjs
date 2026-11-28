@@ -343,11 +343,20 @@ async function handle(request, response) {
     }
     const rows = store.list(status || null, (page - 1) * 50);
     return json(response, 200, {
-      orders: rows.slice(0, 50).map(({ order, emailState, buyerEmailState }) => ({
-        ...orderDetails(order),
-        folio: order.folio ?? null, fulfillment: order.fulfillment ?? null,
-        hasCustomer: Boolean(order.customer), designSides: Object.keys(order.designs ?? {}), emailState, buyerEmailState,
-      })),
+      orders: rows.slice(0, 50).map(({ order, emailState, buyerEmailState }) => {
+        const { customer } = order;
+        let shippingAddress = null;
+        if (order.status === 'pagado' && customer) {
+          const { name, address, city, region, postal, country } = customer;
+          shippingAddress = { name, address, city, region, postal, country };
+        }
+        return {
+          ...orderDetails(order),
+          folio: order.folio ?? null, fulfillment: order.fulfillment ?? null,
+          hasCustomer: Boolean(customer), shippingAddress,
+          designSides: Object.keys(order.designs ?? {}), emailState, buyerEmailState,
+        };
+      }),
       hasMore: rows.length > 50,
       emailConfigured: alerts.configured,
     });

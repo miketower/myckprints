@@ -15,7 +15,8 @@
     .order-preview h3{margin-bottom:8px}
     .order-preview .actions{margin-top:8px}
     #design-reference,#customer-details{overflow-wrap:anywhere}
-    #customer-details{white-space:pre-line}
+    #customer-details,.order-shipping{white-space:pre-line}
+    .order-shipping{min-width:190px;overflow-wrap:anywhere}
     #fulfillment-controls{margin-bottom:16px}
     #fulfillment-controls select{width:auto;margin:0}
     #fulfillment-status{margin-block:8px}
@@ -45,7 +46,7 @@
       <table id="orders-table" hidden style="width: 100%; text-align: left; border-spacing: 12px">
         <thead>
           <tr>
-            <th scope="col">Fecha</th><th scope="col">Referencia</th><th scope="col">Producto</th>
+            <th scope="col">Fecha</th><th scope="col">Referencia</th><th scope="col">Producto</th><th scope="col">Dirección de envío</th>
             <th scope="col">Piezas</th><th scope="col">Total (MXN)</th><th scope="col">Pago</th><th scope="col">Avisos</th><th scope="col">Detalle</th>
           </tr>
         </thead>
@@ -80,6 +81,6 @@
     <p id="fulfillment-status" role="status"></p>
     <div id="design-pictures"></div>
   </dialog>
-  <script src="/pedidos-admin.js?v=3" defer></script>
+  <script src="/pedidos-admin.js?v=4" defer></script>
 </body>
 </html>

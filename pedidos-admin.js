@@ -36,18 +36,24 @@ async function loadOrders() {
     email.hidden = data.emailConfigured;
     const items = data.orders.map((order) => {
       const row = document.createElement('tr');
+      const shipping = order.shippingAddress;
+      const shippingText = shipping
+        ? [shipping.name, shipping.address, [shipping.city, shipping.region, shipping.postal, shipping.country].join(', ')].join('\n')
+        : order.hasCustomer ? 'Disponible al confirmar el pago' : 'Sin dirección registrada';
       const values = [
         date.format(new Date(order.createdAt)),
         order.folio || order.id,
         [order.product, order.color, order.finish].filter(Boolean).join(' · '),
+        shippingText,
         order.quantity,
         money.format(order.total),
         `${order.provider} · ${statusLabels[order.status]}`,
         `Tienda: ${order.emailState || '—'} · Comprador: ${order.buyerEmailState || '—'}`,
       ];
-      for (const value of values) {
+      for (const [index, value] of values.entries()) {
         const cell = row.insertCell();
         cell.textContent = value;
+        if (index === 3) cell.className = 'order-shipping';
       }
       const designCell = row.insertCell();
       if (order.designSides.length || order.hasCustomer) {
