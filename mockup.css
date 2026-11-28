@@ -110,3 +110,18 @@
 .garment-swatches .garment-combination{width:54px;border-radius:18px;font-size:10px}
 
 #artwork canvas{display:block;width:100%}
+
+.shipping-form{
+  margin-top:14px;
+  padding:16px 0 0;
+  border:0;
+  border-top:1px solid #d8d3ca;
+  border-radius:0;
+  box-shadow:none;
+}
+.shipping-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:6px 12px}
+.checkout-actions button img{width:24px;height:24px;object-fit:contain;flex-shrink:0}
+.checkout-actions .payment-mp{background:#00b1ea;color:#082c46;border-color:#08749a}
+.checkout-actions .payment-mp:hover:not(:disabled){background:#23c2f2}
+.checkout-actions .payment-paypal{background:#ffc439;color:#003087;border-color:#9b6b08}
+.checkout-actions .payment-paypal:hover:not(:disabled){background:#ffda76}

@@ -1,12 +1,15 @@
 import { createServer } from 'node:http';
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { capModels, checkoutProducts, poloColors, printLabels, tumblerModels, tumblerTechniques, unitPrice } from './pricing.js';
 
 import { openOrders, orderStatuses } from './orders-store.mjs';
 import { createOrderAlerts, orderDetails } from './order-alerts.mjs';
+import { fulfillmentLabels, validateCustomer } from './checkout-customer.mjs';
+import { artworkPath, artworkRequestLimit, readArtwork, removeArtwork, saveArtwork } from './order-artwork.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 3000);
@@ -14,8 +17,11 @@ const base = new URL(process.env.CHECKOUT_BASE_URL || `http://localhost:${port}/
 if (!['https:', 'http:'].includes(base.protocol) || (base.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(base.hostname)) || base.pathname !== '/' || base.search || base.hash || base.username || base.password) {
   throw new Error('CHECKOUT_BASE_URL debe ser un origen HTTPS o localhost para pruebas.');
 }
-const ordersDir = resolve(process.env.CHECKOUT_ORDER_DIR || resolve(root, '.checkout-orders'));
-const store = await openOrders(ordersDir);
+const configuredOrdersDir = process.env.CHECKOUT_ORDER_DIR;
+const ordersDir = resolve(configuredOrdersDir || resolve(homedir(), '.myckprints'));
+const legacyDir = configuredOrdersDir ? undefined : resolve(root, '.checkout-orders');
+const artworkDir = ordersDir;
+const store = await openOrders(ordersDir, legacyDir);
 const alerts = createOrderAlerts(store, base, {
   key: process.env.RESEND_API_KEY,
   sender: process.env.ORDERS_EMAIL_FROM,
@@ -33,8 +39,8 @@ const mpReady = Boolean(mpToken?.startsWith('TEST-') && base.protocol === 'https
 const paypalReady = Boolean(paypalId && paypalSecret);
 const mpApi = 'https://api.mercadopago.com';
 const paypalApi = 'https://api-m.sandbox.paypal.com';
-const staticFiles = new Set(['index.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'pedidos-admin.js']);
-const contentTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp' };
+const staticFiles = new Set(['index.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'pedidos-admin.js', 'assets/logo-mercadopago.svg', 'assets/logo-paypal.svg']);
+const contentTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 
 class CheckoutError extends Error {
   constructor(status, message) {
@@ -158,19 +164,44 @@ async function verifyPayPal(order, capture) {
   return 'pendiente';
 }
 
-async function readJson(request) {
-  if (!request.headers['content-type']?.startsWith('application/json')) throw new CheckoutError(415, 'Envía datos JSON.');
+async function readBody(request, limit) {
+  if (Number(request.headers['content-length']) > limit) {
+    throw new CheckoutError(413, 'La solicitud supera el tamaño permitido.');
+  }
   let size = 0;
   const chunks = [];
-  for await (const chunk of request) {
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 8192) throw new CheckoutError(413, 'Solicitud demasiado grande.');
+    if (size > limit) {
+      request.resume();
+      throw new CheckoutError(413, 'La solicitud supera el tamaño permitido.');
+    }
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks);
+}
+
+async function readJson(request) {
+  if (!request.headers['content-type']?.startsWith('application/json')) throw new CheckoutError(415, 'Envía datos JSON.');
+  const body = await readBody(request, 8192);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString());
+    return JSON.parse(body.toString());
   } catch {
     throw new CheckoutError(400, 'La solicitud no es válida.');
+  }
+}
+
+async function readCheckout(request) {
+  const type = request.headers['content-type'];
+  if (!type?.startsWith('multipart/form-data;')) throw new CheckoutError(415, 'Adjunta el diseño desde el editor.');
+  const body = await readBody(request, artworkRequestLimit);
+  try {
+    const form = await new Response(body, { headers: { 'Content-Type': type } }).formData();
+    const order = form.get('order');
+    if (typeof order !== 'string' || order.length > 8192) throw new Error();
+    return { form, input: JSON.parse(order) };
+  } catch {
+    throw new CheckoutError(400, 'No se pudo leer el pedido y sus archivos.');
   }
 }
 
@@ -267,6 +298,42 @@ async function handle(request, response) {
     });
     return response.end(body);
   }
+  const artworkRoute = /^\/api\/admin\/pedidos\/([a-f0-9-]{36})\/(frente|reverso)\/(original|preview)$/.exec(pathname);
+  if (artworkRoute && request.method === 'GET') {
+    if (!requireAdmin(request, response)) return;
+    const [, id, side, kind] = artworkRoute;
+    const order = loadOrder(id);
+    const design = order.designs?.[side];
+    if (!design) throw new CheckoutError(404, 'No hay un diseño guardado para este lado.');
+    const preview = kind === 'preview';
+    const ext = preview ? 'png' : design.ext;
+    const body = await readFile(artworkPath(artworkDir, id, side, kind, ext)).catch((error) => {
+      if (error.code === 'ENOENT') throw new CheckoutError(404, 'Archivo de diseño no encontrado.');
+      throw error;
+    });
+    response.writeHead(200, {
+      'Content-Type': preview ? 'image/png' : design.mime,
+      'Content-Disposition': `${preview ? 'inline' : 'attachment'}; filename="myckprints-${id}-${side}-${kind}.${ext}"`,
+      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "sandbox; default-src 'none'",
+    });
+    return response.end(body);
+  }
+  const orderRoute = /^\/api\/admin\/pedidos\/([a-f0-9-]{36})$/.exec(pathname);
+  if (orderRoute && ['GET', 'POST'].includes(request.method)) {
+    if (!requireAdmin(request, response)) return;
+    const order = loadOrder(orderRoute[1]);
+    if (request.method === 'GET') {
+      return json(response, 200, { customer: order.customer ?? null, fulfillment: order.fulfillment ?? null });
+    }
+    if (request.headers.origin !== base.origin) throw new CheckoutError(403, 'Actualiza el pedido desde el panel.');
+    const { fulfillment } = (await readJson(request)) || {};
+    if (typeof fulfillment !== 'string' || !Object.hasOwn(fulfillmentLabels, fulfillment)) {
+      throw new CheckoutError(400, 'El estado de envío no es válido.');
+    }
+    if (!store.setFulfillment(order.id, fulfillment)) throw new CheckoutError(409, 'El pedido debe estar pagado y contar con datos de envío.');
+    return json(response, 200, { fulfillment });
+  }
   if (pathname === '/api/admin/pedidos' && request.method === 'GET') {
     if (!requireAdmin(request, response)) return;
     const status = url.searchParams.get('estado');
@@ -276,7 +343,11 @@ async function handle(request, response) {
     }
     const rows = store.list(status || null, (page - 1) * 50);
     return json(response, 200, {
-      orders: rows.slice(0, 50).map(({ order, emailState }) => ({ ...orderDetails(order), emailState })),
+      orders: rows.slice(0, 50).map(({ order, emailState, buyerEmailState }) => ({
+        ...orderDetails(order),
+        folio: order.folio ?? null, fulfillment: order.fulfillment ?? null,
+        hasCustomer: Boolean(order.customer), designSides: Object.keys(order.designs ?? {}), emailState, buyerEmailState,
+      })),
       hasMore: rows.length > 50,
       emailConfigured: alerts.configured,
     });
@@ -285,7 +356,8 @@ async function handle(request, response) {
     return json(response, 200, { mercadopago: mpReady, paypal: paypalReady });
   }
   if (pathname === '/api/checkout/orders' && request.method === 'POST') {
-    const { provider, product, quantity, color, model, technique, printSides = 'frente' } = (await readJson(request)) || {};
+    const { form, input } = await readCheckout(request);
+    const { provider, product, quantity, color, model, technique, customer: customerInput, printSides = 'frente' } = input || {};
     const pricing = checkoutProducts.get(product);
     if (!pricing) throw new CheckoutError(400, 'Este producto aún no está disponible para pagos de prueba.');
     if (!Number.isInteger(quantity) || quantity < pricing.minimum || quantity > 10000) {
@@ -310,17 +382,29 @@ async function handle(request, response) {
       throw new CheckoutError(400, 'Selecciona un color disponible para el producto.');
     }
     if (!(provider === 'paypal' ? paypalReady : mpReady)) throw new CheckoutError(503, 'Este método aún no tiene configuración de prueba.');
+    const customer = validateCustomer(customerInput);
+    if (!customer) throw new CheckoutError(400, 'Completa el nombre, correo y dirección de envío con datos válidos.');
     const orderPricing = tumbler ? { ...pricing, unit: tumbler.unit } : pricing;
     const order = {
-      id: randomUUID(), provider, product, quantity, printSides,
+      id: randomUUID(), folio: `MYCK-${randomBytes(8).toString('hex').toUpperCase()}`,
+      provider, product, quantity, printSides, customer,
       ...(capModel && { model }),
       ...(tumbler && { model: tumbler.name, technique }),
       color: validColor ? color : (pricing.defaultColor ?? (product === 'playeras' ? 'BK' : 'WH')),
       total: quantity * unitPrice(orderPricing, printSides) + pricing.shipping,
       status: 'pendiente', createdAt: new Date().toISOString(),
     };
-    const payment = await createPayment(order, orderPricing);
-    store.create({ ...order, providerId: payment.providerId });
+    const artwork = await readArtwork(form, printSides);
+    if (!artwork) throw new CheckoutError(400, 'Adjunta un diseño válido y una vista previa para cada lado que vas a imprimir.');
+    const designs = await saveArtwork(artworkDir, order.id, artwork);
+    let payment;
+    try {
+      payment = await createPayment(order, orderPricing);
+      store.create({ ...order, providerId: payment.providerId, designs });
+    } catch (error) {
+      await removeArtwork(artworkDir, order.id);
+      throw error;
+    }
     return json(response, 201, { url: payment.url });
   }
   if (pathname === '/api/checkout/status' && ['GET', 'POST'].includes(request.method)) {
@@ -330,7 +414,12 @@ async function handle(request, response) {
       throw new CheckoutError(400, 'No se pudo verificar la aprobación de PayPal.');
     }
     const status = await checkOrder(order, request.method === 'POST');
-    return json(response, 200, { id: order.id, status });
+    const fulfillment = status === 'pagado' && order.customer ? store.get(order.id).fulfillment || 'recibido' : null;
+    return json(response, 200, {
+      id: order.id, status, folio: order.folio ?? null,
+      fulfillment: fulfillment ? fulfillmentLabels[fulfillment] : null,
+      designSaved: Boolean(order.designs),
+    });
   }
   const file = pathname === '/' ? 'index.html' : pathname.slice(1);
   if (request.method !== 'GET' || (!staticFiles.has(file) && !/^assets\/(?:mockups\/)?[a-z0-9-]+\.(?:png|webp)$/.test(file))) {

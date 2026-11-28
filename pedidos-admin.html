@@ -5,6 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="/assets/favicon.png">
   <link rel="stylesheet" href="/styles.css?v=3">
+  <style>
+    #order-design-dialog{width:min(820px,calc(100% - 32px));max-height:90vh;padding:20px;border:1.5px solid #151515;border-radius:12px}
+    #order-design-dialog::backdrop{background:#151515a8}
+    #order-design-header{justify-content:space-between;margin-bottom:12px}
+    #design-pictures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}
+    .order-preview{margin:0;min-width:0}
+    .order-preview img{border:1px solid #d8d3ca;border-radius:8px}
+    .order-preview h3{margin-bottom:8px}
+    .order-preview .actions{margin-top:8px}
+    #design-reference,#customer-details{overflow-wrap:anywhere}
+    #customer-details{white-space:pre-line}
+    #fulfillment-controls{margin-bottom:16px}
+    #fulfillment-controls select{width:auto;margin:0}
+    #fulfillment-status{margin-block:8px}
+  </style>
   <title>Pedidos de prueba — Myckprints</title>
 </head>
 <body>
@@ -31,7 +46,7 @@
         <thead>
           <tr>
             <th scope="col">Fecha</th><th scope="col">Referencia</th><th scope="col">Producto</th>
-            <th scope="col">Piezas</th><th scope="col">Total (MXN)</th><th scope="col">Pago</th><th scope="col">Aviso</th>
+            <th scope="col">Piezas</th><th scope="col">Total (MXN)</th><th scope="col">Pago</th><th scope="col">Avisos</th><th scope="col">Detalle</th>
           </tr>
         </thead>
         <tbody id="order-rows"></tbody>
@@ -43,6 +58,28 @@
       <button class="button outline small" type="button" id="order-next">Siguiente</button>
     </div>
   </main>
-  <script src="/pedidos-admin.js" defer></script>
+  <dialog id="order-design-dialog" aria-labelledby="order-design-title">
+    <div class="actions" id="order-design-header">
+      <strong id="order-design-title">Detalle del pedido</strong>
+      <button type="button" class="button outline small" id="order-design-close">Cerrar</button>
+    </div>
+    <p id="design-reference"></p>
+    <p id="customer-details" hidden></p>
+    <div id="fulfillment-controls" hidden>
+      <div class="actions">
+        <label for="fulfillment-select">Estado del pedido</label>
+        <select id="fulfillment-select">
+          <option value="recibido">Pedido recibido</option>
+          <option value="en_preparacion">En preparación</option>
+          <option value="enviado">Enviado</option>
+          <option value="entregado">Entregado</option>
+        </select>
+        <button class="button dark small" type="button" id="fulfillment-save">Guardar estado</button>
+      </div>
+    </div>
+    <p id="fulfillment-status" role="status"></p>
+    <div id="design-pictures"></div>
+  </dialog>
+  <script src="/pedidos-admin.js?v=3" defer></script>
 </body>
 </html>

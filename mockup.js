@@ -206,6 +206,8 @@ function initializeEditor(product) {
     quantity.min = minimum;
     quantity.max = 10000;
     const checkoutStatus = document.querySelector('#checkout-status');
+    const shippingForm = document.querySelector('#shipping-form');
+    shippingForm.addEventListener('submit', (event) => event.preventDefault());
     const paymentButtons = document.querySelectorAll('[data-payment]');
     let providers = {};
     let processing = false;
@@ -234,21 +236,49 @@ function initializeEditor(product) {
     for (const button of paymentButtons) {
       button.addEventListener('click', async () => {
         if (processing || !quantity.reportValidity()) return;
+        const selectedSides = printSides.value === 'ambos' ? ['frente', 'reverso'] : [printSides.value];
+        const missing = selectedSides.find((key) => !views[key].file || views[key].uploading);
+        if (missing) {
+          checkoutStatus.textContent = `Carga el diseño del ${missing} antes de continuar al pago.`;
+          if (missing !== side) {
+            side = missing;
+            showSide();
+          }
+          fileInput.focus();
+          return;
+        }
+        if (!shippingForm.reportValidity()) {
+          checkoutStatus.textContent = 'Completa los datos de envío para continuar.';
+          return;
+        }
+        const customer = Object.fromEntries(new FormData(shippingForm));
         processing = true;
+        editor.inert = true;
         updatePaymentButtons();
-        checkoutStatus.textContent = 'Abriendo el pago de prueba…';
+        checkoutStatus.textContent = 'Guardando diseños para el pedido de prueba…';
         try {
-          const response = await fetch('api/checkout/orders', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ provider: button.dataset.payment, product: slug, quantity: quantity.valueAsNumber, color, model, technique: isTumbler ? technique : undefined, printSides: printSides.value }),
-          });
+          const form = new FormData();
+          form.append('order', JSON.stringify({
+            provider: button.dataset.payment, product: slug, quantity: quantity.valueAsNumber,
+            color, model, customer, technique: isTumbler ? technique : undefined, printSides: printSides.value,
+          }));
+          for (const key of selectedSides) {
+            const view = views[key];
+            form.append(`original-${key}`, view.file);
+            const photo = new Image();
+            photo.src = templateUrl(key);
+            await photo.decode();
+            const preview = await pngBlob(composeMockup(view, photo, key));
+            form.append(`preview-${key}`, preview, `${key}.png`);
+          }
+          const response = await fetch('api/checkout/orders', { method: 'POST', body: form });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error);
           window.location.assign(result.url);
         } catch (error) {
           checkoutStatus.textContent = error.message || 'No se pudo abrir el pago de prueba.';
           processing = false;
+          editor.inert = false;
           updatePaymentButtons();
         }
       });
@@ -282,6 +312,7 @@ function initializeEditor(product) {
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) {
         processing = false;
+        editor.inert = false;
         checkoutStatus.textContent = 'Modo de prueba. No se realizan cobros reales.';
         loadProviders();
       }
@@ -294,7 +325,11 @@ function initializeEditor(product) {
   showSide();
 
   function createView(area) {
-    return { area, image: null, scale: 70, horizontal: 50, vertical: 50, upload: 0, message: '' };
+    return { area, image: null, file: null, uploading: false, scale: 70, horizontal: 50, vertical: 50, upload: 0, message: '' };
+  }
+
+  function templateUrl(key) {
+    return `assets/mockups/${slug}${model ? `-${model}` : ''}-${key}.webp`;
   }
 
   function showSide() {
@@ -308,7 +343,7 @@ function initializeEditor(product) {
     template.alt = isTumbler
       ? `Termo ${variants[model].name} de 600 ml`
       : `${product.name}${model ? ` ${model}` : ''}, vista de ${side}`;
-    template.src = `assets/mockups/${slug}${model ? `-${model}` : ''}-${side}.webp`;
+    template.src = templateUrl(side);
     uploadLabel.textContent = product.back ? `Diseño del ${side}` : 'Sube tu logo o diseño';
     fileInput.value = '';
     for (const button of viewButtons) {
@@ -459,6 +494,7 @@ function initializeEditor(product) {
     fileInput.value = '';
     const view = views[side];
     const upload = ++view.upload;
+    view.uploading = false;
 
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
       view.message = 'Selecciona una imagen PNG, JPG o WebP de hasta 10 MB.';
@@ -470,6 +506,7 @@ function initializeEditor(product) {
     image.alt = '';
     image.draggable = false;
     image.src = URL.createObjectURL(file);
+    view.uploading = true;
     view.message = 'Cargando diseño…';
     render();
 
@@ -480,6 +517,7 @@ function initializeEditor(product) {
           URL.revokeObjectURL(view.image.src);
         }
         view.image = image;
+        view.file = file;
         view.engraving = null;
         view.message = `Diseño cargado: ${file.name}`;
       }
@@ -488,6 +526,7 @@ function initializeEditor(product) {
         view.message = 'No se pudo abrir la imagen. Prueba con otro archivo.';
       }
     } finally {
+      if (view.upload === upload) view.uploading = false;
       if (view.image !== image) {
         URL.revokeObjectURL(image.src);
       }
@@ -502,6 +541,8 @@ function initializeEditor(product) {
     view.upload++;
     URL.revokeObjectURL(view.image.src);
     view.image = null;
+    view.file = null;
+    view.uploading = false;
     view.engraving = null;
     view.message = 'Diseño eliminado.';
     render();
@@ -514,8 +555,13 @@ function initializeEditor(product) {
       return;
     }
     const context = garmentPreview.getContext('2d', { willReadFrequently: true });
-    const { width, height } = garmentPreview;
-    context.drawImage(template, 0, 0, width, height);
+    drawGarment(context, template, side);
+  }
+
+  function drawGarment(context, photo, key) {
+    const { width, height } = context.canvas;
+    context.drawImage(photo, 0, 0, width, height);
+    if (!colors || color === baseColor) return;
     const pixels = context.getImageData(0, 0, width, height);
     const paint = colors[color];
     const [body, trim] = Array.isArray(paint) ? paint : [paint];
@@ -525,7 +571,7 @@ function initializeEditor(product) {
     const yellowTemplate = baseColor === 'SY';
     const greenTemplate = baseColor === 'KG';
     const bareSteel = isTumbler && color === 'ST';
-    const yellowCenter = side === 'frente' ? 184 : 162;
+    const yellowCenter = key === 'frente' ? 184 : 162;
     // Separate the fabric from the studio backdrop using brightness or color.
     for (let i = 0; i < pixels.data.length; i += 4) {
       const shade = pixels.data[i] * .299 + pixels.data[i + 1] * .587 + pixels.data[i + 2] * .114;
@@ -552,7 +598,7 @@ function initializeEditor(product) {
       }
     }
     context.putImageData(pixels, 0, 0);
-    if (trim && side === 'frente') {
+    if (trim && key === 'frente') {
       context.strokeStyle = trim;
       context.lineWidth = width * .007;
       context.lineCap = 'round';
@@ -574,30 +620,40 @@ function initializeEditor(product) {
     render();
   });
 
-  download.addEventListener('click', () => {
-    const view = views[side];
+  function composeMockup(view, photo, key) {
     const canvas = document.createElement('canvas');
     canvas.width = 600;
     canvas.height = 600;
-    const context = canvas.getContext('2d');
+    const context = canvas.getContext('2d', { willReadFrequently: true });
     const [left, top] = view.area;
     const box = artworkBox(view);
-    context.drawImage(garmentPreview.hidden ? template : garmentPreview, 0, 0, 600, 600);
+    drawGarment(context, photo, key);
     context.drawImage(designPreview(view), (left + box.x) * 6, (top + box.y) * 6, box.width * 6, box.height * 6);
+    return canvas;
+  }
+
+  function pngBlob(canvas) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('No se pudo generar la vista previa.'));
+      }, 'image/png');
+    });
+  }
+
+  download.addEventListener('click', async () => {
     const colorSuffix = colors ? `-${color.toLowerCase().replace('/', '-')}` : '';
     const filename = `myckprints-${slug}${model ? `-${model}` : ''}${colorSuffix}${isTumbler ? `-${technique}` : ''}-${side}.png`;
-
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        status.textContent = 'No se pudo descargar la vista.';
-        return;
-      }
+    try {
+      const blob = await pngBlob(composeMockup(views[side], template, side));
       const link = document.createElement('a');
       const url = URL.createObjectURL(blob);
       link.href = url;
       link.download = filename;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }, 'image/png');
+    } catch {
+      status.textContent = 'No se pudo descargar la vista.';
+    }
   });
 }

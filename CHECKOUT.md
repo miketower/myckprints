@@ -10,19 +10,19 @@ Define estas variables en la terminal o en un gestor de secretos:
 | `PAYPAL_SANDBOX_CLIENT_ID` | Client ID de una aplicación REST de PayPal Sandbox. |
 | `PAYPAL_SANDBOX_CLIENT_SECRET` | Client Secret de esa aplicación. |
 | `CHECKOUT_BASE_URL` | Origen de regreso. Mercado Pago requiere una URL HTTPS pública de prueba. PayPal puede iniciarse con el origen local predeterminado. |
-| `CHECKOUT_ORDER_DIR` | Directorio privado de pedidos de prueba. Por defecto se usa `.checkout-orders/`, excluido de Git. |
+| `CHECKOUT_ORDER_DIR` | Directorio privado de pedidos de prueba. Por defecto se usa `~/.myckprints/`, fuera de la carpeta del sitio. |
 | `HOST`, `PORT` | Dirección y puerto de Node. Por defecto, `127.0.0.1:3000`. |
 
 Guarda las credenciales fuera de Git. Si se usa un archivo local ignorado por Git, inicia con `node --env-file=.env checkout-server.mjs`. Si las variables ya están exportadas, usa `node checkout-server.mjs`. Abre `http://localhost:3000/` para probar. MAMP puede seguir sirviendo la versión estática, y para probar los pagos abre el sitio desde Node o configura un proxy del mismo origen a Node.
 
 Para Mercado Pago, abre el sitio desde el mismo origen HTTPS configurado en `CHECKOUT_BASE_URL`. Usa cuentas de comprador de prueba. Checkout Pro muestra los medios que habilite Mercado Pago para la cuenta y el flujo. La opción OXXO se debe verificar con la cuenta de prueba y su confirmación puede llegar después de generar la referencia.
 
-La pantalla de regreso consulta al proveedor y admite volver a consultar. PayPal captura el pedido autorizado en el servidor. El mockup se mantiene en el navegador y, al confirmarse el pago de prueba, se muestra la referencia para compartir el diseño manualmente. Los pedidos de prueba se guardan en SQLite y son exclusivos del sandbox. El servidor consulta en segundo plano los pedidos sin pago confirmado de los últimos siete días. Procesa hasta cinco por minuto y espacia las consultas por pedido al menos diez minutos. PayPal se captura únicamente si su API confirma la aprobación del comprador.
+La pantalla de regreso consulta al proveedor y admite volver a consultar. PayPal captura el pedido autorizado en el servidor. Al iniciar el pago, los originales y las vistas previas se adjuntan al pedido. En los pedidos anteriores sin archivos, la confirmación mantiene el enlace para compartir el diseño manualmente. Los pedidos de prueba se guardan en SQLite y son exclusivos del sandbox. El servidor consulta en segundo plano los pedidos sin pago confirmado de los últimos siete días. Procesa hasta cinco por minuto y espacia las consultas por pedido al menos diez minutos. PayPal se captura únicamente si su API confirma la aprobación del comprador.
 
 
 ## Panel y avisos de pedidos
 
-La base `orders.sqlite` se crea dentro de `CHECKOUT_ORDER_DIR`. En Lightsail, el servicio debe conservar `CHECKOUT_ORDER_DIR=/var/lib/myckprints` y una instancia de Node 24. Al arrancar, el servidor importa los JSON existentes sin sobrescribir pedidos de SQLite. Los pedidos pagados que se importan aparecen como históricos y no generan correos. Mantén los archivos de la base fuera de Git.
+La base `orders.sqlite` se crea dentro de `CHECKOUT_ORDER_DIR`. En Lightsail, el servicio debe conservar `CHECKOUT_ORDER_DIR=/var/lib/myckprints` y una instancia de Node 24. Al arrancar, el servidor importa los JSON existentes sin sobrescribir pedidos de SQLite. En local, si no se define `CHECKOUT_ORDER_DIR`, la primera ejecución copia la base anterior de `.checkout-orders/` a `~/.myckprints/` cuando la nueva aún no existe. Los pedidos pagados que se importan aparecen como históricos y no generan correos. Mantén los archivos de la base fuera de Git.
 
 Para activar el panel, añade a `/etc/myckprints.env` una contraseña aleatoria larga y, opcionalmente, un usuario. Puedes generar una contraseña con `openssl rand -hex 24`. Reinicia el servicio y entra a `https://myckprints.com/admin/pedidos`. En local puedes usar `http://localhost:3000/admin/pedidos` si el origen configurado es local.
 
@@ -40,3 +40,17 @@ ORDERS_EMAIL_TO="CORREO_QUE_RECIBIRÁ_LOS_AVISOS"
 ```
 
 Aplica ambos cambios con `sudo systemctl restart myckprints`. El panel muestra pedidos pendientes, pagados y no aprobados. Cuando el proveedor confirma un pago, el servidor programa un correo que identifica el pedido como prueba. Los fallos de envío se reintentan y se pueden consultar con `sudo journalctl -u myckprints -n 50 --no-pager`. El panel marca el aviso como enviado cuando el servicio de correo acepta la solicitud.
+
+
+## Diseños de cada pedido
+
+El editor requiere un diseño por lado seleccionado al iniciar un pago de prueba. El panel privado muestra **Ver diseño** para abrir las vistas previas y descargar los originales. Las vistas conservan el color y la técnica elegidos y la posición y el tamaño del diseño. Los pedidos anteriores aparecen como **Sin archivos**.
+
+Con `CHECKOUT_ORDER_DIR=/var/lib/myckprints` en Lightsail, los archivos se guardan en `/var/lib/myckprints/designs/` junto con la base de datos. En local, con la configuración predeterminada, los diseños se guardan en `~/.myckprints/designs/`, fuera de la carpeta del sitio. Conserva ambos al respaldar los pedidos.
+
+
+## Confirmación al comprador y seguimiento
+
+Antes de pagar se solicitan el nombre, el correo y la dirección de envío. Los datos aparecen en **Ver pedido** dentro del panel privado. En pedidos pagados, el administrador puede actualizar el estado de preparación y envío.
+
+Al confirmarse el pago se envía un correo al comprador con el folio Myckprints y un enlace privado para consultar el estado del pedido. Se reutilizan `RESEND_API_KEY` y `ORDERS_EMAIL_FROM`. `ORDERS_EMAIL_TO` sigue siendo el destinatario del aviso a la tienda. Ambos avisos se registran y se reintentan por separado. El correo y la página indican que el pedido es de prueba.
