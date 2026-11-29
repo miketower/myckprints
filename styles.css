@@ -50,7 +50,7 @@ h2{font-size:clamp(34px,4.5vw,62px);margin-bottom:16px}
 .grid a::after{content:"";position:absolute;inset:0}
 .grid a:hover,.grid a:focus-visible{background:var(--yellow)}
 .steps{background:var(--yellow);padding:56px 0;border-block:1.5px solid var(--ink)}
-.steps ol{padding-left:24px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin:25px 0 0}
+.steps ol{padding-left:24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;margin:25px 0 0}
 .steps li::marker{font-weight:900}
 .steps h3{margin:0 0 6px}
 .steps p,.quote p{line-height:1.55}
@@ -69,6 +69,7 @@ footer{border-top:1px solid #d8d3ca}
 .footer{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-block:20px}
 :focus-visible{outline:3px solid #00638b;outline-offset:4px}
 @media(max-width:850px){
+.steps ol{grid-template-columns:repeat(2,minmax(0,1fr))}
 .wrap{width:calc(100% - 48px)}
 .hero{gap:20px}
 h1{font-size:clamp(45px,8vw,70px)}
