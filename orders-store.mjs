@@ -95,6 +95,10 @@ export async function openOrders(directory, legacyDir) {
   }
 
   const insert = db.prepare('INSERT INTO orders (id, status, created_at, payload) VALUES (?, ?, ?, ?)');
+  const byProvider = db.prepare(`
+    SELECT payload FROM orders WHERE json_extract(payload, '$.provider') = ?
+      AND json_extract(payload, '$.providerId') = ? LIMIT 1
+  `);
   const read = db.prepare('SELECT payload FROM orders WHERE id = ?');
   const change = db.prepare(`
     UPDATE orders SET status = ?, payload = ?, email_state =
@@ -140,6 +144,10 @@ export async function openOrders(directory, legacyDir) {
     create(order) { insert.run(order.id, order.status, order.createdAt, JSON.stringify(order)); },
     get(id) {
       const row = read.get(id);
+      return row ? JSON.parse(row.payload) : null;
+    },
+    getByProvider(provider, providerId) {
+      const row = byProvider.get(provider, providerId);
       return row ? JSON.parse(row.payload) : null;
     },
     updateStatus(order, status) {

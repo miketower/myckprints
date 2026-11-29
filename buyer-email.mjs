@@ -2,7 +2,7 @@ export const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (entity) =>
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[entity]);
 
-export function buyerEmailHtml({ name, folio, lines, total, provider, trackingUrl }) {
+export function buyerEmailHtml({ name, folio, lines, total, provider, trackingUrl, sandbox = true }) {
   const rows = lines.map(({ title, detail, quantity }) => `
     <tr>
       <td style="padding:12px 0;border-bottom:1px solid #efeae1">
@@ -12,7 +12,7 @@ export function buyerEmailHtml({ name, folio, lines, total, provider, trackingUr
       <td align="right" style="padding:12px 0 12px 10px;border-bottom:1px solid #efeae1;white-space:nowrap">${escapeHtml(quantity)} pzas.</td>
     </tr>`).join('');
   return brandedEmailFrame(trackingUrl, `
-        <p style="margin:0 0 10px;color:#087297;font-size:13px;font-weight:bold">PAGO DE PRUEBA CONFIRMADO</p>
+        <p style="margin:0 0 10px;color:#087297;font-size:13px;font-weight:bold">${sandbox ? 'PAGO DE PRUEBA CONFIRMADO' : 'PAGO CONFIRMADO'}</p>
         <h1 style="margin:0 0 14px;font-size:28px;line-height:1.1">Tu pedido quedó registrado</h1>
         <p style="margin:0 0 18px;line-height:1.5">Hola, ${escapeHtml(name)}. Ya puedes consultar el estado de tu pedido con el enlace de abajo.</p>
         <p style="margin:0 0 18px;padding:12px;background:#fff8d8;line-height:1.45;overflow-wrap:anywhere">
@@ -25,7 +25,7 @@ export function buyerEmailHtml({ name, folio, lines, total, provider, trackingUr
         <table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#151515" style="border-radius:7px">
           <a href="${escapeHtml(trackingUrl)}" style="display:inline-block;padding:13px 17px;color:#fff;text-decoration:none;font-weight:bold">Ver seguimiento</a>
         </td></tr></table>
-        <p style="margin:18px 0 0;color:#514a44;font-size:13px;line-height:1.5">Tu pedido es de prueba. No se realizará ningún envío.</p>
+        ${sandbox ? '<p style="margin:18px 0 0;color:#514a44;font-size:13px;line-height:1.5">Tu pedido es de prueba. No se realizará ningún envío.</p>' : ''}
     `);
 }
 

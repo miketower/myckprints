@@ -1,6 +1,7 @@
+import { paymentMode } from './payment-mode.mjs';
 import { openQuotes, validateQuote } from './quotes.mjs';
 import { createServer } from 'node:http';
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, extname, resolve } from 'node:path';
@@ -19,17 +20,24 @@ const base = new URL(process.env.CHECKOUT_BASE_URL || `http://localhost:${port}/
 if (!['https:', 'http:'].includes(base.protocol) || (base.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(base.hostname)) || base.pathname !== '/' || base.search || base.hash || base.username || base.password) {
   throw new Error('CHECKOUT_BASE_URL debe ser un origen HTTPS o localhost para pruebas.');
 }
+const {
+  mode, live, mpToken, mpReady, paypalId, paypalSecret, paypalReady, mpApi, paypalApi,
+  mpCheckoutHosts, paypalCheckoutHosts, mpWebhookSecret, paypalWebhookId,
+} = paymentMode(process.env, base);
+
 const configuredOrdersDir = process.env.CHECKOUT_ORDER_DIR;
-const ordersDir = resolve(configuredOrdersDir || resolve(homedir(), '.myckprints'));
-const legacyDir = configuredOrdersDir ? undefined : resolve(root, '.checkout-orders');
+const dataDir = resolve(configuredOrdersDir || resolve(homedir(), '.myckprints'));
+const ordersDir = live ? resolve(dataDir, 'live') : dataDir;
+const legacyDir = live || configuredOrdersDir ? undefined : resolve(root, '.checkout-orders');
 const artworkDir = ordersDir;
 const store = await openOrders(ordersDir, legacyDir);
 const alerts = createOrderAlerts(store, base, {
   key: process.env.RESEND_API_KEY,
   sender: process.env.ORDERS_EMAIL_FROM,
   recipient: process.env.ORDERS_EMAIL_TO,
+  sandbox: !live,
 });
-const quotes = await openQuotes(ordersDir, {
+const quotes = await openQuotes(dataDir, {
   key: process.env.RESEND_API_KEY,
   sender: process.env.ORDERS_EMAIL_FROM,
   recipient: process.env.QUOTES_EMAIL_TO || 'hello@monstercloudhub.com',
@@ -44,13 +52,6 @@ const adminUser = process.env.ORDERS_ADMIN_USER || 'admin';
 const credentialHash = (value) => createHash('sha256').update(value).digest();
 const adminHash = adminPassword && credentialHash(`${adminUser}:${adminPassword}`);
 const localAddresses = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-const mpToken = process.env.MERCADOPAGO_TEST_ACCESS_TOKEN;
-const paypalId = process.env.PAYPAL_SANDBOX_CLIENT_ID;
-const paypalSecret = process.env.PAYPAL_SANDBOX_CLIENT_SECRET;
-const mpReady = Boolean(mpToken?.startsWith('TEST-') && base.protocol === 'https:');
-const paypalReady = Boolean(paypalId && paypalSecret);
-const mpApi = 'https://api.mercadopago.com';
-const paypalApi = 'https://api-m.sandbox.paypal.com';
 const staticFiles = new Set(['index.html', 'privacidad.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'checkout-tracking.css', 'pedidos-admin.js', 'carrito.html', 'carrito.js', 'cart-store.js', 'shipping-mexico.js', 'assets/logo-mercadopago.svg', 'assets/logo-paypal.svg']);
 const contentTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 
@@ -104,11 +105,13 @@ async function createPayment(order, lines, shipping) {
       headers: { Authorization: `Bearer ${mpToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         external_reference: order.id,
+        ...(live && { auto_return: 'approved' }),
+        ...(mpWebhookSecret && { notification_url: new URL('/api/webhooks/mercadopago?source_news=webhooks', base).href }),
         items: [...items, { id: 'envio', title: 'Envío', quantity: 1, unit_price: shipping, currency_id: 'MXN' }],
         back_urls: { success: returnUrl(order), pending: returnUrl(order), failure: returnUrl(order) },
       }),
     });
-    return { providerId: data.id, url: approvalUrl(data.sandbox_init_point, ['sandbox.mercadopago.com.mx', 'sandbox.mercadopago.com']) };
+    return { providerId: data.id, url: approvalUrl(live ? data.init_point : data.sandbox_init_point, mpCheckoutHosts) };
   }
 
   const token = await paypalToken();
@@ -137,7 +140,7 @@ async function createPayment(order, lines, shipping) {
     }),
   });
   const approve = data.links.find(({ rel }) => rel === 'payer-action' || rel === 'approve');
-  return { providerId: data.id, url: approvalUrl(approve?.href, ['www.sandbox.paypal.com', 'sandbox.paypal.com']) };
+  return { providerId: data.id, url: approvalUrl(approve?.href, paypalCheckoutHosts) };
 }
 
 function matchesPayment(order, amount, currency) {
@@ -151,7 +154,7 @@ async function verifyMercadoPago(order) {
   url.searchParams.set('criteria', 'desc');
   const { results } = await providerRequest(url, { headers: { Authorization: `Bearer ${mpToken}` } });
   const payments = results.filter((payment) => payment.external_reference === order.id &&
-    payment.live_mode === false && matchesPayment(order, payment.transaction_amount, payment.currency_id));
+    payment.live_mode === live && matchesPayment(order, payment.transaction_amount, payment.currency_id));
   if (payments.some(({ status }) => status === 'approved')) return 'pagado';
   if (payments.some(({ status }) => ['pending', 'in_process', 'in_mediation', 'authorized'].includes(status))) return 'pendiente';
   if (payments.length) return 'no_aprobado';
@@ -200,9 +203,9 @@ async function readBody(request, limit) {
   return Buffer.concat(chunks);
 }
 
-async function readJson(request) {
+async function readJson(request, limit = 8192) {
   if (!request.headers['content-type']?.startsWith('application/json')) throw new CheckoutError(415, 'Envía datos JSON.');
-  const body = await readBody(request, 8192);
+  const body = await readBody(request, limit);
   try {
     return JSON.parse(body.toString());
   } catch {
@@ -231,7 +234,7 @@ function json(response, status, payload) {
 
 function loadOrder(id) {
   const order = typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id) && store.get(id);
-  if (!order) throw new CheckoutError(404, 'Pedido de prueba no encontrado.');
+  if (!order) throw new CheckoutError(404, 'Pedido no encontrado.');
   return order;
 }
 
@@ -308,9 +311,9 @@ async function maintainOrders() {
 function validateLine(input) {
   const { product, quantity, color, model, technique, printSides = 'frente' } = input || {};
   const pricing = checkoutProducts.get(product);
-  if (!pricing) throw new CheckoutError(400, 'Este producto aún no está disponible para pagos de prueba.');
+  if (!pricing) throw new CheckoutError(400, 'Este producto aún no está disponible para pagos.');
   if (!Number.isInteger(quantity) || quantity < pricing.minimum || quantity > 10000) {
-    throw new CheckoutError(400, `Selecciona entre ${pricing.minimum} y 10,000 piezas para esta prueba.`);
+    throw new CheckoutError(400, `Selecciona entre ${pricing.minimum} y 10,000 piezas.`);
   }
   const capModel = product === 'gorras' && typeof model === 'string' && Object.hasOwn(capModels, model) ? capModels[model] : null;
   if (product === 'gorras' && (!capModel || printSides !== 'frente')) {
@@ -341,9 +344,66 @@ function validateLine(input) {
   };
 }
 
+function verifyMercadoPagoSignature(request, id) {
+  const signature = Object.fromEntries((request.headers['x-signature'] || '').split(',').map((part) => part.trim().split('=')));
+  const requestId = request.headers['x-request-id'];
+  if (!requestId || !/^\d+$/.test(signature.ts || '') || !/^[a-f0-9]{64}$/i.test(signature.v1 || '')) return false;
+  const signed = `id:${id};request-id:${requestId};ts:${signature.ts};`;
+  const expected = createHmac('sha256', mpWebhookSecret).update(signed).digest();
+  return timingSafeEqual(Buffer.from(signature.v1, 'hex'), expected);
+}
+
+async function mercadoPagoWebhook(request, url) {
+  if (!mpReady || !mpWebhookSecret) throw new CheckoutError(404, 'Notificación no configurada.');
+  const event = await readJson(request, 128 * 1024);
+  if ((event?.type ?? url.searchParams.get('type')) !== 'payment') return;
+  const id = url.searchParams.get('data.id');
+  if (!id || !/^\d+$/.test(id) || !verifyMercadoPagoSignature(request, id)) {
+    throw new CheckoutError(403, 'Firma de notificación inválida.');
+  }
+  const payment = await providerRequest(`${mpApi}/v1/payments/${id}`, {
+    headers: { Authorization: `Bearer ${mpToken}` },
+  });
+  if (payment.live_mode !== live || typeof payment.external_reference !== 'string') return;
+  const order = store.get(payment.external_reference);
+  if (order?.provider === 'mercadopago' && matchesPayment(order, payment.transaction_amount, payment.currency_id)) {
+    await checkOrder(order, false);
+  }
+}
+
+async function paypalWebhook(request) {
+  if (!paypalReady || !paypalWebhookId) throw new CheckoutError(404, 'Notificación no configurada.');
+  const event = await readJson(request, 128 * 1024);
+  const approval = event?.event_type === 'CHECKOUT.ORDER.APPROVED';
+  if (!approval && event?.event_type !== 'PAYMENT.CAPTURE.COMPLETED') return;
+  const fields = ['auth-algo', 'cert-url', 'transmission-id', 'transmission-sig', 'transmission-time'];
+  if (fields.some((name) => typeof request.headers[`paypal-${name}`] !== 'string')) {
+    throw new CheckoutError(403, 'Firma de notificación inválida.');
+  }
+  const signature = Object.fromEntries(fields.map((name) => [name.replaceAll('-', '_'), request.headers[`paypal-${name}`]]));
+  const authorization = { Authorization: `Bearer ${await paypalToken()}`, 'Content-Type': 'application/json' };
+  const verification = await providerRequest(`${paypalApi}/v1/notifications/verify-webhook-signature`, {
+    method: 'POST',
+    headers: authorization,
+    body: JSON.stringify({ ...signature, webhook_id: paypalWebhookId, webhook_event: event }),
+  });
+  if (verification.verification_status !== 'SUCCESS') throw new CheckoutError(403, 'Firma de notificación inválida.');
+  const providerId = approval ? event.resource?.id : event.resource?.supplementary_data?.related_ids?.order_id;
+  const order = typeof providerId === 'string' && store.getByProvider('paypal', providerId);
+  if (order) await checkOrder(order, approval);
+}
+
 async function handle(request, response) {
   const url = new URL(request.url, base);
   const { pathname } = url;
+  if (request.method === 'POST' && pathname === '/api/webhooks/mercadopago') {
+    await mercadoPagoWebhook(request, url);
+    return json(response, 200, { received: true });
+  }
+  if (request.method === 'POST' && pathname === '/api/webhooks/paypal') {
+    await paypalWebhook(request);
+    return json(response, 200, { received: true });
+  }
   if (pathname === '/admin/pedidos' && request.method === 'GET') {
     if (!requireAdmin(request, response)) return;
     const body = await readFile(resolve(root, 'pedidos-admin.html'));
@@ -413,7 +473,7 @@ async function handle(request, response) {
         };
       }),
       hasMore: rows.length > 50,
-      emailConfigured: alerts.configured,
+      emailConfigured: alerts.configured, mode,
     });
   }
   if (pathname === '/api/cotizaciones' && request.method === 'POST') {
@@ -427,7 +487,7 @@ async function handle(request, response) {
     return json(response, 202, { received: true });
   }
   if (pathname === '/api/checkout/config' && request.method === 'GET') {
-    return json(response, 200, { mercadopago: mpReady, paypal: paypalReady });
+    return json(response, 200, { mercadopago: mpReady, paypal: paypalReady, mode });
   }
   if (['/api/checkout/orders', '/api/checkout/cart'].includes(pathname) && request.method === 'POST') {
     const combined = pathname.endsWith('/cart');
@@ -439,7 +499,7 @@ async function handle(request, response) {
       throw new CheckoutError(400, `Agrega entre 1 y ${cartLimit} productos personalizados.`);
     }
     const lines = rawItems.map(validateLine);
-    if (!(provider === 'paypal' ? paypalReady : mpReady)) throw new CheckoutError(503, 'Este método aún no tiene configuración de prueba.');
+    if (!(provider === 'paypal' ? paypalReady : mpReady)) throw new CheckoutError(503, 'Este método de pago no está disponible.');
     const customer = validateCustomer(customerInput);
     if (!customer) throw new CheckoutError(400, 'Completa el nombre, correo y una dirección de envío válida en México.');
     const shipping = lines[0].shipping;
@@ -477,7 +537,7 @@ async function handle(request, response) {
     const recorded = store.get(order.id);
     const fulfillment = status === 'pagado' && recorded.customer ? recorded.fulfillment || 'recibido' : null;
     return json(response, 200, {
-      id: order.id, status, folio: order.folio ?? null,
+      id: order.id, status, folio: order.folio ?? null, mode,
       fulfillment: fulfillment ? fulfillmentLabels[fulfillment] : null,
       tracking: {
         stage: fulfillment,
@@ -512,6 +572,6 @@ createServer((request, response) => {
   handle(request, response).catch((error) => {
     if (error instanceof CheckoutError) return json(response, error.status, { error: error.message });
     console.error('Checkout:', error.name, error.message);
-    return json(response, 502, { error: 'No se pudo consultar el proveedor de prueba. Intenta de nuevo en unos momentos.' });
+    return json(response, 502, { error: 'No se pudo consultar el proveedor de pago. Intenta de nuevo en unos momentos.' });
   });
-}).listen(port, process.env.HOST || '127.0.0.1', () => console.log(`Myckprints sandbox · puerto ${port}`));
+}).listen(port, process.env.HOST || '127.0.0.1', () => console.log(`Myckprints ${mode} · puerto ${port}`));

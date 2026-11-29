@@ -10,7 +10,7 @@
   <title>Seguimiento del pedido — Myckprints</title>
 </head>
 <body>
-  <div class="notice">Pedido de prueba</div>
+  <div class="notice" id="checkout-mode" hidden>Pedido de prueba</div>
   <header class="wrap header">
     <a class="brand" href="./" aria-label="Myckprints, inicio"><img src="assets/logo-horizontal.png" width="878" height="262" alt=""></a>
     <a class="button outline small" href="./#productos">Volver al catálogo</a>
@@ -22,7 +22,7 @@
     </div>
     <section class="tracking-card" aria-labelledby="tracking-title">
       <h2 id="tracking-title">Estado de tu pedido</h2>
-      <p id="checkout-result" role="status">Consultando el pedido de prueba…</p>
+      <p id="checkout-result" role="status">Consultando el pedido…</p>
       <ol id="checkout-timeline" class="tracking-timeline" aria-label="Progreso del pedido" hidden>
         <li data-step="received">
           <span class="tracking-marker" aria-hidden="true">1</span>
@@ -52,6 +52,6 @@
       <noscript>Activa JavaScript para consultar el estado del pedido.</noscript>
     </section>
   </main>
-  <script type="module" src="checkout.js?v=5"></script>
+  <script type="module" src="checkout.js?v=6"></script>
 </body>
 </html>

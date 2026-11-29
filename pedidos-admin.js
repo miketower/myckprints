@@ -34,6 +34,7 @@ async function loadOrders() {
     const data = await response.json();
     if (request !== latest) return;
     email.hidden = data.emailConfigured;
+    document.querySelector('.notice').textContent = data.mode === 'sandbox' ? 'Myckprints · Sandbox' : 'Myckprints';
     const items = data.orders.map((order) => {
       const row = document.createElement('tr');
       const shipping = order.shippingAddress;

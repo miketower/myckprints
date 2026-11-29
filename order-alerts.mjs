@@ -19,7 +19,7 @@ export function orderDetails(order) {
   };
 }
 
-export function createOrderAlerts(store, base, { key, sender, recipient }) {
+export function createOrderAlerts(store, base, { key, sender, recipient, sandbox = true }) {
   const configured = Boolean(key && sender && recipient);
   const buyerConfigured = Boolean(key && sender);
   let delivering = false;
@@ -48,17 +48,20 @@ export function createOrderAlerts(store, base, { key, sender, recipient }) {
           total: `${money.format(item.total)} MXN`,
           provider: item.provider,
           trackingUrl: url,
+          sandbox,
         }),
       }),
       from: sender,
       to: [buyer ? order.customer.email : recipient],
-      subject: buyer ? `Myckprints · Pago de prueba confirmado · ${order.folio}` : 'Myckprints · Pedido de prueba pagado',
+      subject: buyer
+        ? `Myckprints · Pago${sandbox ? ' de prueba' : ''} confirmado · ${order.folio || item.id}`
+        : `Myckprints · Pedido${sandbox ? ' de prueba' : ''} pagado`,
       text: [
-        ...(buyer ? [`Hola, ${order.customer.name}.`, 'Confirmamos tu pago de prueba. Tu pedido quedó registrado.', ''] : [`Referencia: ${item.id}`]),
+        ...(buyer ? [`Hola, ${order.customer.name}.`, `Confirmamos tu pago${sandbox ? ' de prueba' : ''}. Tu pedido quedó registrado.`, ''] : [`Referencia: ${item.id}`]),
         ...summary,
         '',
         `${buyer ? 'Seguimiento' : 'Panel'}: ${url.href}`,
-        ...(buyer ? ['Este pedido de sandbox no se enviará.'] : []),
+        ...(buyer && sandbox ? ['Este pedido de sandbox no se enviará.'] : []),
       ].join('\n'),
     };
   }
@@ -66,7 +69,7 @@ export function createOrderAlerts(store, base, { key, sender, recipient }) {
   async function deliverQueue(buyer) {
     for (const { order, attempts } of store.dueForEmail(new Date().toISOString(), buyer)) {
       try {
-        await sendResendEmail(key, `myckprints-sandbox/${buyer ? 'comprador-' : ''}${order.id}`, messageFor(order, buyer));
+        await sendResendEmail(key, `myckprints-${sandbox ? 'sandbox' : 'live'}/${buyer ? 'comprador-' : ''}${order.id}`, messageFor(order, buyer));
         store.markEmailSent(order.id, buyer);
       } catch (error) {
         console.warn(buyer ? 'Correo al comprador:' : 'Aviso de pedido:', order.id, error.message);

@@ -3,6 +3,7 @@ const callback = new URLSearchParams(window.location.search);
 const id = callback.get('pedido');
 const token = callback.get('token');
 const canceled = callback.get('cancelado') === '1';
+const modeNotice = document.querySelector('#checkout-mode');
 const result = document.querySelector('#checkout-result');
 const reference = document.querySelector('#checkout-reference');
 const timeline = document.querySelector('#checkout-timeline');
@@ -40,7 +41,7 @@ const design = document.querySelector('#checkout-design');
 async function checkStatus() {
   refresh.disabled = true;
   timeline.hidden = true;
-  result.textContent = 'Consultando el pago de prueba…';
+  result.textContent = 'Consultando el pago…';
   try {
     const url = new URL('api/checkout/status', window.location.href);
     const options = { cache: 'no-store' };
@@ -54,22 +55,25 @@ async function checkStatus() {
     const response = await fetch(url, options);
     const order = await response.json();
     if (!response.ok) throw new Error(order.error);
+    modeNotice.hidden = order.mode !== 'sandbox';
     reference.textContent = `${order.folio ? 'Folio Myckprints' : 'Referencia del pedido'}: ${order.folio || order.id}`;
     reference.hidden = false;
     renderTimeline(order);
     if (order.status === 'pagado') {
       clearPaidCartItems(id).catch(() => {});
-      result.textContent = 'Pago de prueba confirmado. Los estados de preparación y envío son de demostración.';
+      result.textContent = order.mode === 'sandbox'
+        ? 'Pago de prueba confirmado. Los estados de preparación y envío son de demostración.'
+        : 'Pago confirmado. Aquí puedes consultar la preparación y el envío de tu pedido.';
       if (order.designSaved) {
         result.textContent += ' Tus archivos de diseño quedaron asociados al pedido.';
       } else {
         const link = new URL(design.href);
-        link.searchParams.set('text', `Hola, Myckprints. Quiero compartir el diseño para el pedido de prueba ${order.id}.`);
+        link.searchParams.set('text', `Hola, Myckprints. Quiero compartir el diseño para el pedido ${order.folio || order.id}.`);
         design.href = link.href;
         design.hidden = false;
       }
     } else if (order.status === 'no_aprobado') {
-      result.textContent = 'El proveedor no aprobó el pago de prueba.';
+      result.textContent = 'El proveedor no aprobó el pago.';
     } else {
       result.textContent = canceled ? 'Saliste de la pantalla de pago. El proveedor aún no confirma un pago.' : 'El pago todavía está pendiente de confirmación.';
     }
@@ -84,6 +88,6 @@ if (id) {
   refresh.addEventListener('click', checkStatus);
   checkStatus();
 } else {
-  result.textContent = 'Falta la referencia del pedido de prueba.';
+  result.textContent = 'Falta la referencia del pedido.';
   refresh.hidden = true;
 }

@@ -86,9 +86,12 @@ async function loadProviders() {
     const response = await fetch('api/checkout/config', { cache: 'no-store' });
     if (!response.ok) throw new Error();
     availability = await response.json();
-    if (!availability.mercadopago && !availability.paypal) status.textContent = 'Los pagos de prueba aún no están configurados.';
+    status.textContent = [
+      availability.mode === 'sandbox' && 'Modo de prueba. No se realizan cobros reales.',
+      !availability.mercadopago && !availability.paypal && 'Los métodos de pago no están disponibles en este momento.',
+    ].filter(Boolean).join(' ');
   } catch {
-    status.textContent = 'Inicia el servidor de Myckprints para habilitar los pagos de prueba.';
+    status.textContent = 'Los métodos de pago no están disponibles. Intenta de nuevo más tarde.';
   }
   refreshTotal();
 }

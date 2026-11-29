@@ -68,3 +68,38 @@ El panel y los correos desglosan los productos. En el detalle privado se pueden 
 El formulario de inicio envía la solicitud a `hello@monstercloudhub.com` y una confirmación al cliente. Usa `RESEND_API_KEY` y `ORDERS_EMAIL_FROM` del servicio. Para cambiar el destinatario interno, configura `QUOTES_EMAIL_TO`. El correo interno permite responder directamente al cliente.
 
 Las solicitudes y los avisos pendientes se guardan en `quotes.sqlite` dentro de `CHECKOUT_ORDER_DIR`, o en `~/.myckprints/` por defecto. Los dos correos se reintentan por separado. Consulta los fallos de envío con `sudo journalctl -u myckprints --no-pager`.
+
+## Activar cobros reales en Lightsail
+
+El modo predeterminado es `sandbox`. El interruptor explícito `CHECKOUT_MODE=live` usa las credenciales y las pasarelas de producción, y quita las etiquetas de prueba de la tienda, el seguimiento y los correos de pedidos. Los pedidos y diseños reales se guardan en el subdirectorio `live/` de `CHECKOUT_ORDER_DIR`; las cotizaciones conservan su base existente.
+
+1. Activa Checkout Pro en la cuenta de Mercado Pago México y crea o selecciona una aplicación **Live** en PayPal Developer. Activa los proveedores que vayas a ofrecer.
+2. En SSH, actualiza el repositorio y haz una copia de seguridad coherente de los datos del servicio. Para copiar los archivos de SQLite directamente, detén temporalmente el servicio durante esa copia.
+3. Edita `/etc/myckprints.env` con `sudo nano /etc/myckprints.env`. Conserva Resend y las credenciales del panel. Agrega únicamente los valores que uses y guarda los secretos fuera de Git.
+
+```dotenv
+CHECKOUT_MODE=live
+CHECKOUT_BASE_URL=https://myckprints.com
+CHECKOUT_ORDER_DIR=/var/lib/myckprints
+MERCADOPAGO_LIVE_ACCESS_TOKEN="APP_USR-TU_TOKEN_DE_PRODUCCIÓN"
+PAYPAL_LIVE_CLIENT_ID="TU_CLIENT_ID_LIVE"
+PAYPAL_LIVE_CLIENT_SECRET="TU_SECRET_LIVE"
+MERCADOPAGO_LIVE_WEBHOOK_SECRET="TU_SECRETO_DE_FIRMA_DE_MERCADO_PAGO"
+PAYPAL_LIVE_WEBHOOK_ID="TU_WEBHOOK_ID_DE_PAYPAL_LIVE"
+```
+
+4. Configura las notificaciones de producción en las aplicaciones activas:
+   - **Mercado Pago**. En **Webhooks**, registra `https://myckprints.com/api/webhooks/mercadopago` para el evento **Pagos**. Copia la firma secreta a `MERCADOPAGO_LIVE_WEBHOOK_SECRET`.
+   - **PayPal Live**. En la misma aplicación de las credenciales, registra `https://myckprints.com/api/webhooks/paypal` para `CHECKOUT.ORDER.APPROVED` y `PAYMENT.CAPTURE.COMPLETED`. Copia el ID en `PAYPAL_LIVE_WEBHOOK_ID`.
+   - Los webhooks son opcionales en la configuración. La página de regreso y la reconsulta periódica siguen verificando los pagos. En producción conviene configurarlos para recibir cambios cuando el cliente cierra la página.
+5. Reinicia el servicio y comprueba los métodos habilitados:
+
+```bash
+sudo systemctl restart myckprints
+sudo systemctl status myckprints --no-pager
+curl -fsS https://myckprints.com/api/checkout/config
+```
+
+La respuesta debe incluir `"mode":"live"` y `true` para cada proveedor configurado. Esto confirma la configuración local. Completa una compra real controlada por cada proveedor habilitado y revisa el total, el pago confirmado, el panel, los diseños, el envío y los avisos. Coordina cualquier devolución desde el panel de la pasarela. Las devoluciones y disputas se gestionan en el proveedor. Si quieres aceptar OXXO, comprueba que Checkout Pro lo ofrezca para tu cuenta y que el pedido permanezca pendiente hasta que el pago se acredite.
+
+Para volver a las pruebas, configura `CHECKOUT_MODE=sandbox`, conserva las variables de prueba y reinicia el servicio. Los pedidos reales se conservan en su directorio separado.

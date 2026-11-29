@@ -281,12 +281,14 @@ function initializeEditor(product) {
         if (!response.ok) throw new Error();
         providers = await response.json();
         const missing = Array.from(paymentButtons).filter((button) => !providers[button.dataset.payment]);
-        if (missing.length) {
-          checkoutStatus.textContent = `Modo de prueba. Configuración pendiente: ${missing.map((button) => button.textContent).join(', ')}.`;
-        }
+        const sandboxLabel = providers.mode === 'sandbox' ? 'Modo de prueba. No se realizan cobros reales.' : '';
+        checkoutStatus.textContent = [
+          sandboxLabel,
+          missing.length === paymentButtons.length && 'Los métodos de pago no están disponibles en este momento.',
+        ].filter(Boolean).join(' ');
         updatePaymentButtons();
       } catch {
-        checkoutStatus.textContent = 'Inicia el servidor de Myckprints para habilitar los pagos de prueba.';
+        checkoutStatus.textContent = 'Los métodos de pago no están disponibles. Intenta de nuevo más tarde.';
       }
     }
 
@@ -303,7 +305,7 @@ function initializeEditor(product) {
         processing = true;
         editor.inert = true;
         updatePaymentButtons();
-        checkoutStatus.textContent = 'Guardando diseños para el pedido de prueba…';
+        checkoutStatus.textContent = 'Guardando diseños para el pedido…';
         try {
           const form = new FormData();
           form.append('order', JSON.stringify({
@@ -319,7 +321,7 @@ function initializeEditor(product) {
           if (!response.ok) throw new Error(result.error);
           window.location.assign(result.url);
         } catch (error) {
-          checkoutStatus.textContent = error.message || 'No se pudo abrir el pago de prueba.';
+          checkoutStatus.textContent = error.message || 'No se pudo abrir el pago.';
           processing = false;
           editor.inert = false;
           updatePaymentButtons();
@@ -356,7 +358,7 @@ function initializeEditor(product) {
       if (event.persisted) {
         processing = false;
         editor.inert = false;
-        checkoutStatus.textContent = 'Modo de prueba. No se realizan cobros reales.';
+        checkoutStatus.textContent = 'Consultando métodos de pago…';
         loadProviders();
       }
     });
