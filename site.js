@@ -6,6 +6,9 @@ const quantity = document.querySelector('#quantity');
 const details = document.querySelector('#details');
 const status = document.querySelector('#quote-status');
 const submit = form.querySelector('button[type=submit]');
+const confirmation = document.querySelector('#quote-success');
+document.querySelector('#quote-success-close').addEventListener('click', () => confirmation.close());
+confirmation.addEventListener('close', () => submit.focus());
 let requestId;
 let sending = false;
 
@@ -65,7 +68,12 @@ form.addEventListener('submit', async (event) => {
     form.reset();
     updateMinimum();
     requestId = undefined;
-    status.textContent = 'Recibimos tu solicitud. Te enviaremos una confirmación por correo y pronto nos pondremos en contacto contigo.';
+    if (typeof confirmation.showModal === 'function') {
+      status.textContent = '';
+      confirmation.showModal();
+    } else {
+      status.textContent = 'Recibimos tu solicitud. Te enviaremos una confirmación por correo y pronto nos pondremos en contacto contigo.';
+    }
   } catch (error) {
     status.textContent = error.message || 'No pudimos enviar tu solicitud. Intenta de nuevo o escríbenos por WhatsApp.';
   } finally {

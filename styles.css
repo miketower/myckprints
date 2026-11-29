@@ -180,3 +180,29 @@ footer{padding-right:65px}
 
 #quote-status{margin:12px 0 0}
 #quote-status:empty{display:none}
+
+#quote-success{
+  width:min(420px,calc(100% - 32px));
+  padding:clamp(20px,5vw,36px);
+  text-align:center;
+  background:var(--paper);
+  color:var(--ink);
+  border:1.5px solid var(--ink);
+  border-radius:16px;
+  box-shadow:5px 5px 0 var(--ink);
+}
+#quote-success::backdrop{background:#151515a8}
+.quote-success-mark{
+  display:grid;
+  place-items:center;
+  width:56px;
+  height:56px;
+  margin:0 auto 18px;
+  border-radius:50%;
+  border:1.5px solid var(--ink);
+  background:var(--yellow);
+  font-size:30px;
+  font-weight:900;
+}
+#quote-success h2{font-size:clamp(28px,6vw,37px);letter-spacing:-.055em;margin-bottom:12px}
+#quote-success p{line-height:1.5;color:#514a44}

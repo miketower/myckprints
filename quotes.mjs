@@ -1,3 +1,4 @@
+import { brandedEmailFrame, escapeHtml } from './buyer-email.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -92,7 +93,18 @@ export async function openQuotes(directory, { key, sender, recipient, base }) {
       return {
         from: sender, to: [quote.email], reply_to: recipient,
         subject: 'Myckprints recibió tu solicitud de cotización',
-        text: `Recibimos tu solicitud de cotización. Pronto nos pondremos en contacto contigo para revisar los detalles.\n\nGracias por escribir a Myckprints.\n${base.origin}`,
+        html: brandedEmailFrame(base, `
+          <p style="margin:0 0 10px;color:#087297;font-size:13px;font-weight:bold">COTIZACIÓN RECIBIDA</p>
+          <h1 style="margin:0 0 14px;font-size:28px;line-height:1.15">¡Gracias por escribirnos!</h1>
+          <p style="margin:0 0 18px;line-height:1.55">Recibimos tu solicitud. Pronto nos pondremos en contacto contigo para revisar los detalles de tu proyecto.</p>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff8d8;border:1px solid #f1e8bc;border-radius:8px">
+            <tr><td style="padding:14px;line-height:1.5">
+              <strong>Tu solicitud</strong><br>${escapeHtml(quote.product)} · ${escapeHtml(quote.quantity)} piezas
+            </td></tr>
+          </table>
+          <p style="margin:18px 0 0;font-size:13px;line-height:1.5;color:#514a44">Si quieres agregar algún detalle, responde a este correo.</p>
+        `),
+        text: `Recibimos tu solicitud de cotización. Pronto nos pondremos en contacto contigo para revisar los detalles.\n\nSi quieres agregar algún detalle, responde a este correo.\n\nGracias por escribir a Myckprints.\n${base.origin}`,
       };
     }
     return {
