@@ -218,7 +218,12 @@ function initializeEditor(product) {
     let processing = false;
 
     function updatePaymentButtons() {
-      function checkoutSides() {
+      for (const button of paymentButtons) {
+        button.disabled = processing || !quantity.validity.valid || !providers[button.dataset.payment];
+      }
+    }
+
+    function checkoutSides() {
       const selected = printSides.value === 'ambos' ? ['frente', 'reverso'] : [printSides.value];
       const missing = selected.find((key) => !views[key].file || views[key].uploading);
       if (!missing) return selected;
@@ -269,11 +274,6 @@ function initializeEditor(product) {
         updatePaymentButtons();
       }
     });
-
-    for (const button of paymentButtons) {
-        button.disabled = processing || !quantity.validity.valid || !providers[button.dataset.payment];
-      }
-    }
 
     async function loadProviders() {
       try {
