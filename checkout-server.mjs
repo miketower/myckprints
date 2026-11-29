@@ -40,7 +40,7 @@ const mpReady = Boolean(mpToken?.startsWith('TEST-') && base.protocol === 'https
 const paypalReady = Boolean(paypalId && paypalSecret);
 const mpApi = 'https://api.mercadopago.com';
 const paypalApi = 'https://api-m.sandbox.paypal.com';
-const staticFiles = new Set(['index.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'checkout-tracking.css', 'pedidos-admin.js', 'carrito.html', 'carrito.js', 'cart-store.js', 'shipping-mexico.js', 'assets/logo-mercadopago.svg', 'assets/logo-paypal.svg']);
+const staticFiles = new Set(['index.html', 'privacidad.html', 'mockup.html', 'mockup.css', 'mockup.js', 'site.js', 'styles.css', 'pricing.js', 'checkout.html', 'checkout.js', 'checkout-tracking.css', 'pedidos-admin.js', 'carrito.html', 'carrito.js', 'cart-store.js', 'shipping-mexico.js', 'assets/logo-mercadopago.svg', 'assets/logo-paypal.svg']);
 const contentTypes = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 
 class CheckoutError extends Error {
