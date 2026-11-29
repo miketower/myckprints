@@ -6,7 +6,7 @@
 <meta name="description" content="Personaliza playeras, polos Dry Fit, sudaderas, gorras y termos con Myckprints. Pedidos mínimos de 10 o 12 piezas, según el producto.">
 <link rel="canonical" href="https://myckprints.com/">
 <link rel="icon" type="image/png" href="assets/favicon.png">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 <title>Myckprints — Dale vida a tus ideas</title>
 </head>
 <body>
@@ -79,13 +79,17 @@
 </ol>
 </div></section>
 <section class="quote wrap" id="cotizar">
-<div><p class="kicker"><span></span> COTIZACIONES</p><h2>Hablemos de<br>tu proyecto.</h2><p>Prepara tu mensaje aquí y envíanoslo por Instagram. También puedes escribirnos por WhatsApp o Facebook.</p><div class="actions contact-links"><a href="https://www.instagram.com/myckprints/" target="_blank" rel="noopener"><svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-instagram"></use></svg>Instagram ↗</a><a href="https://www.facebook.com/profile.php?id=61562440967950" target="_blank" rel="noopener"><svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-facebook"></use></svg>Facebook ↗</a><a href="https://wa.me/528135453525" target="_blank" rel="noopener"><svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-whatsapp"></use></svg>WhatsApp ↗</a></div></div>
-<form id="quote-form">
+<div><p class="kicker"><span></span> COTIZACIONES</p><h2>Hablemos de<br>tu proyecto.</h2><p>Envíanos tu solicitud desde este formulario. Te confirmaremos por correo que la recibimos. También puedes contactarnos por redes sociales.</p><div class="actions contact-links"><a href="https://www.instagram.com/myckprints/" target="_blank" rel="noopener"><svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-instagram"></use></svg>Instagram ↗</a><a href="https://www.facebook.com/profile.php?id=61562440967950" target="_blank" rel="noopener"><svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-facebook"></use></svg>Facebook ↗</a><a href="https://wa.me/528135453525" target="_blank" rel="noopener"><svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-whatsapp"></use></svg>WhatsApp ↗</a></div></div>
+<form id="quote-form" method="post" action="api/cotizaciones">
+<label for="quote-name">Nombre</label><input id="quote-name" name="name" autocomplete="name" maxlength="100" required>
+<label for="quote-email">Correo electrónico</label><input id="quote-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+<div hidden><label for="quote-website">Sitio web</label><input id="quote-website" name="website" autocomplete="off" tabindex="-1"></div>
 <label for="product">Producto</label><select id="product" required><option value="">Selecciona un producto</option><option>Playeras</option><option>Sudaderas con capucha</option><option>Playera deportiva Dry Fit</option><option>Termos</option><option value="Playeras polo">Polo Dry Fit</option><option>Gorras</option><option>Sudaderas sin capucha</option><option>Playeras de manga larga</option><option>Otro</option></select>
-<label for="quantity">Cantidad</label><input id="quantity" type="number" min="10" step="1" required aria-describedby="minimum" placeholder="Ej. 12"><small id="minimum">Mínimo de 10 o 12 piezas según el producto. Lo confirmamos al cotizar.</small>
-<label for="details">Cuéntanos sobre tu diseño</label><textarea id="details" rows="3" placeholder="Logo, colores, tallas u otros detalles"></textarea>
-<button class="button dark" type="submit">Preparar mensaje <span>↗</span></button>
-<div id="message-panel" hidden><label for="message">Tu mensaje para Instagram</label><textarea id="message" rows="5" readonly></textarea><div class="actions"><button type="button" class="button outline small" id="copy">Copiar mensaje</button><a class="button dark small" href="https://www.instagram.com/myckprints/" target="_blank" rel="noopener"><svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-instagram"></use></svg>Abrir Instagram ↗</a></div><p id="copy-status" role="status"></p></div>
+<label for="quantity">Cantidad</label><input id="quantity" type="number" min="10" max="10000" step="1" required aria-describedby="minimum" placeholder="Ej. 12"><small id="minimum">Mínimo de 10 o 12 piezas según el producto. Lo confirmamos al cotizar.</small>
+<label for="details">Cuéntanos sobre tu diseño</label><textarea id="details" rows="3" maxlength="2000" placeholder="Logo, colores, tallas u otros detalles"></textarea>
+<p>Consulta nuestro <a class="privacy-link" href="privacidad.html" target="_blank" rel="noopener">Aviso de privacidad</a>.</p>
+<button class="button dark" type="submit">Enviar solicitud <span>↗</span></button>
+<p id="quote-status" role="status"></p>
 <noscript><a href="https://www.instagram.com/myckprints/" target="_blank" rel="noopener"><svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-instagram"></use></svg>Cotiza directamente en Instagram ↗</a></noscript>
 </form>
 </section>
@@ -101,6 +105,6 @@
     <svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-whatsapp"></use></svg>
   </a>
 </aside>
-<script type="module" src="site.js?v=13"></script>
+<script type="module" src="site.js?v=14"></script>
 </body>
 </html>

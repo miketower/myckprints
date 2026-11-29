@@ -1,3 +1,4 @@
+import { sendResendEmail } from './resend.mjs';
 import { buyerEmailHtml } from './buyer-email.mjs';
 import { checkoutProducts, printLabels, tumblerTechniques } from './pricing.js';
 
@@ -65,18 +66,7 @@ export function createOrderAlerts(store, base, { key, sender, recipient }) {
   async function deliverQueue(buyer) {
     for (const { order, attempts } of store.dueForEmail(new Date().toISOString(), buyer)) {
       try {
-        const response = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${key}`,
-            'Content-Type': 'application/json',
-            'Idempotency-Key': `myckprints-sandbox/${buyer ? 'comprador-' : ''}${order.id}`,
-          },
-          body: JSON.stringify(messageFor(order, buyer)),
-          redirect: 'error',
-          signal: AbortSignal.timeout(10000),
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        await sendResendEmail(key, `myckprints-sandbox/${buyer ? 'comprador-' : ''}${order.id}`, messageFor(order, buyer));
         store.markEmailSent(order.id, buyer);
       } catch (error) {
         console.warn(buyer ? 'Correo al comprador:' : 'Aviso de pedido:', order.id, error.message);

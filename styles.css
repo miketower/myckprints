@@ -63,8 +63,6 @@ label{font-weight:800;display:block;margin-bottom:6px}
 input,select,textarea{display:block;width:100%;font:inherit;padding:10px;border:1px solid #777;border-radius:5px;color:var(--ink);background:white;margin-bottom:13px}
 textarea{resize:vertical}
 small{display:block;margin:-7px 0 14px;color:#514a44}
-#message-panel{margin-top:18px}
-#copy-status{margin:8px 0 0}
 footer{border-top:1px solid #d8d3ca}
 .footer{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding-block:20px}
 :focus-visible{outline:3px solid #00638b;outline-offset:4px}
@@ -179,3 +177,6 @@ footer{padding-right:65px}
 .privacy p{line-height:1.65;overflow-wrap:anywhere}
 .privacy a,.privacy-link{text-decoration:underline;text-underline-offset:3px}
 .privacy-date{color:#514a44;font-size:14px;margin-top:25px}
+
+#quote-status{margin:12px 0 0}
+#quote-status:empty{display:none}

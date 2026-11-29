@@ -61,3 +61,10 @@ Al confirmarse el pago se envía un correo al comprador con el folio Myckprints 
 El carrito guarda en el navegador hasta cuatro líneas personalizadas y sus archivos. Cada línea conserva su mínimo, modelo, color, técnica y diseños. El checkout valida cada línea en el servidor, cobra el envío fijo de $150 MXN una vez y genera un folio para todo el pedido. El límite combinado de envío de archivos es 48 MB.
 
 El panel y los correos desglosan los productos. En el detalle privado se pueden descargar los originales y las vistas por línea. El navegador quita del carrito las líneas del pedido cuando consulta el pago y lo encuentra confirmado, y conserva las que se hayan modificado mientras tanto.
+
+
+## Formulario de cotizaciones
+
+El formulario de inicio envía la solicitud a `hello@monstercloudhub.com` y una confirmación al cliente. Usa `RESEND_API_KEY` y `ORDERS_EMAIL_FROM` del servicio. Para cambiar el destinatario interno, configura `QUOTES_EMAIL_TO`. El correo interno permite responder directamente al cliente.
+
+Las solicitudes y los avisos pendientes se guardan en `quotes.sqlite` dentro de `CHECKOUT_ORDER_DIR`, o en `~/.myckprints/` por defecto. Los dos correos se reintentan por separado. Consulta los fallos de envío con `sudo journalctl -u myckprints --no-pager`.

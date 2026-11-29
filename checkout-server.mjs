@@ -1,3 +1,4 @@
+import { openQuotes, validateQuote } from './quotes.mjs';
 import { createServer } from 'node:http';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -28,6 +29,16 @@ const alerts = createOrderAlerts(store, base, {
   sender: process.env.ORDERS_EMAIL_FROM,
   recipient: process.env.ORDERS_EMAIL_TO,
 });
+const quotes = await openQuotes(ordersDir, {
+  key: process.env.RESEND_API_KEY,
+  sender: process.env.ORDERS_EMAIL_FROM,
+  recipient: process.env.QUOTES_EMAIL_TO || 'hello@monstercloudhub.com',
+  base,
+});
+function sendQuoteEmails() {
+  quotes.flush().catch((error) => console.error('Correos de cotización:', error.message));
+}
+
 const adminPassword = process.env.ORDERS_ADMIN_PASSWORD;
 const adminUser = process.env.ORDERS_ADMIN_USER || 'admin';
 const credentialHash = (value) => createHash('sha256').update(value).digest();
@@ -405,6 +416,16 @@ async function handle(request, response) {
       emailConfigured: alerts.configured,
     });
   }
+  if (pathname === '/api/cotizaciones' && request.method === 'POST') {
+    const input = await readJson(request);
+    if (input?.website) return json(response, 202, { received: true });
+    const quote = validateQuote(input);
+    if (!quote) throw new CheckoutError(400, 'Revisa el nombre, correo, producto y cantidad de tu solicitud.');
+    if (!quotes.configured) throw new CheckoutError(503, 'El correo de cotizaciones no está disponible. Escríbenos por WhatsApp.');
+    if (!quotes.accept(quote)) throw new CheckoutError(429, 'Hay demasiadas solicitudes. Intenta más tarde o escríbenos por WhatsApp.');
+    sendQuoteEmails();
+    return json(response, 202, { received: true });
+  }
   if (pathname === '/api/checkout/config' && request.method === 'GET') {
     return json(response, 200, { mercadopago: mpReady, paypal: paypalReady });
   }
@@ -482,9 +503,11 @@ async function handle(request, response) {
 }
 
 setInterval(() => {
+  sendQuoteEmails();
   maintainOrders().catch((error) => console.error('Revisión de pedidos:', error.message));
 }, 60000).unref();
 sendAlerts();
+sendQuoteEmails();
 createServer((request, response) => {
   handle(request, response).catch((error) => {
     if (error instanceof CheckoutError) return json(response, error.status, { error: error.message });
