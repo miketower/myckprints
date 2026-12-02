@@ -21,26 +21,26 @@ async function setupQuoteChallenge() {
     const { siteKey } = await response.json();
     if (!siteKey) throw new Error();
     const script = document.createElement('script');
-    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onQuoteTurnstileLoad';
     await new Promise((resolve, reject) => {
-      script.onload = resolve;
+      window.onQuoteTurnstileLoad = resolve;
       script.onerror = reject;
       document.head.append(script);
+    }).finally(() => {
+      delete window.onQuoteTurnstileLoad;
     });
-    window.turnstile.ready(() => {
-      widget = window.turnstile.render('#quote-challenge', {
-        sitekey: siteKey, action: 'cotizacion', language: 'es', size: 'flexible',
-        callback(token) {
-          challengeToken = token;
-          submit.disabled = sending;
-        },
-        'expired-callback': resetChallenge,
-        'error-callback': () => {
-          challengeToken = undefined;
-          submit.disabled = true;
-          status.textContent = 'No se pudo cargar la verificación. Puedes cotizar por WhatsApp.';
-        },
-      });
+    widget = window.turnstile.render('#quote-challenge', {
+      sitekey: siteKey, action: 'cotizacion', language: 'es', size: 'flexible',
+      callback(token) {
+        challengeToken = token;
+        submit.disabled = sending;
+      },
+      'expired-callback': resetChallenge,
+      'error-callback': () => {
+        challengeToken = undefined;
+        submit.disabled = true;
+        status.textContent = 'No se pudo cargar la verificación. Puedes cotizar por WhatsApp.';
+      },
     });
   } catch {
     status.textContent = 'El formulario de cotizaciones no está disponible. Puedes escribirnos por WhatsApp.';
