@@ -6,6 +6,47 @@ const quantity = document.querySelector('#quantity');
 const details = document.querySelector('#details');
 const status = document.querySelector('#quote-status');
 const submit = form.querySelector('button[type=submit]');
+let challengeToken;
+let widget;
+function resetChallenge() {
+  challengeToken = undefined;
+  submit.disabled = true;
+  if (widget !== undefined) window.turnstile.reset(widget);
+}
+
+async function setupQuoteChallenge() {
+  try {
+    const response = await fetch('api/cotizaciones/config', { cache: 'no-store' });
+    if (!response.ok) throw new Error();
+    const { siteKey } = await response.json();
+    if (!siteKey) throw new Error();
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    await new Promise((resolve, reject) => {
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.append(script);
+    });
+    window.turnstile.ready(() => {
+      widget = window.turnstile.render('#quote-challenge', {
+        sitekey: siteKey, action: 'cotizacion', language: 'es', size: 'flexible',
+        callback(token) {
+          challengeToken = token;
+          submit.disabled = sending;
+        },
+        'expired-callback': resetChallenge,
+        'error-callback': () => {
+          challengeToken = undefined;
+          submit.disabled = true;
+          status.textContent = 'No se pudo cargar la verificación. Puedes cotizar por WhatsApp.';
+        },
+      });
+    });
+  } catch {
+    status.textContent = 'El formulario de cotizaciones no está disponible. Puedes escribirnos por WhatsApp.';
+  }
+}
+
 const confirmation = document.querySelector('#quote-success');
 document.querySelector('#quote-success-close').addEventListener('click', () => confirmation.close());
 confirmation.addEventListener('close', () => submit.focus());
@@ -42,7 +83,7 @@ if (Array.from(product.options).some((option) => option.value === requestedProdu
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (sending) return;
+  if (sending || !challengeToken) return;
   sending = true;
   submit.disabled = true;
   status.textContent = 'Enviando tu solicitud…';
@@ -54,7 +95,7 @@ form.addEventListener('submit', async (event) => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        id: requestId, name: contact.get('name'), email: contact.get('email'), website: contact.get('website'),
+        id: requestId, challengeToken, name: contact.get('name'), email: contact.get('email'), website: contact.get('website'),
         product: product.value, quantity: quantity.valueAsNumber, details: details.value,
         model: sameProduct ? quoteParams.get('modelo') : null,
         technique: sameProduct ? quoteParams.get('tecnica') : null,
@@ -78,9 +119,11 @@ form.addEventListener('submit', async (event) => {
     status.textContent = error.message || 'No pudimos enviar tu solicitud. Intenta de nuevo o escríbenos por WhatsApp.';
   } finally {
     sending = false;
-    submit.disabled = false;
+    resetChallenge();
   }
 });
+
+setupQuoteChallenge();
 
 const whatsappTooltip = document.querySelector('#whatsapp-tooltip');
 const whatsappStatus = document.querySelector('#whatsapp-status');

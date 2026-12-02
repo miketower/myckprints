@@ -88,7 +88,8 @@
 <label for="quantity">Cantidad</label><input id="quantity" type="number" min="10" max="10000" step="1" required aria-describedby="minimum" placeholder="Ej. 12"><small id="minimum">Mínimo de 10 o 12 piezas según el producto. Lo confirmamos al cotizar.</small>
 <label for="details">Cuéntanos sobre tu diseño</label><textarea id="details" rows="3" maxlength="2000" placeholder="Logo, colores, tallas u otros detalles"></textarea>
 <p>Consulta nuestro <a class="privacy-link" href="privacidad.html" target="_blank" rel="noopener">Aviso de privacidad</a>.</p>
-<button class="button dark" type="submit">Enviar solicitud <span>↗</span></button>
+<div id="quote-challenge"></div>
+<button class="button dark" type="submit" disabled>Enviar solicitud <span>↗</span></button>
 <p id="quote-status" role="status"></p>
 <noscript><a href="https://www.instagram.com/myckprints/" target="_blank" rel="noopener"><svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-instagram"></use></svg>Cotiza directamente en Instagram ↗</a></noscript>
 </form>
@@ -111,6 +112,6 @@
     <svg class="social-icon" aria-hidden="true" focusable="false"><use href="#icon-whatsapp"></use></svg>
   </a>
 </aside>
-<script type="module" src="site.js?v=15"></script>
+<script type="module" src="site.js?v=16"></script>
 </body>
 </html>

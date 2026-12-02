@@ -46,19 +46,22 @@ export async function openQuotes(directory, { key, sender, recipient, base }) {
     CREATE TABLE IF NOT EXISTS quotes (id TEXT PRIMARY KEY, email TEXT NOT NULL, received_at TEXT NOT NULL, payload TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS quote_received_idx ON quotes(received_at);
     CREATE INDEX IF NOT EXISTS quote_email_idx ON quotes(email, received_at);
+    CREATE TABLE IF NOT EXISTS verified_quotes (quote_id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS quote_mail (
       quote_id TEXT NOT NULL, kind TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
       sent INTEGER NOT NULL DEFAULT 0, next_attempt TEXT, PRIMARY KEY (quote_id, kind)
     );
   `);
-  const existing = db.prepare('SELECT 1 FROM quotes WHERE id = ?');
+  const existing = db.prepare('SELECT EXISTS(SELECT 1 FROM verified_quotes WHERE quote_id = ?) AS verified FROM quotes WHERE id = ?');
+  const markVerified = db.prepare('INSERT INTO verified_quotes (quote_id) VALUES (?)');
   const count = db.prepare('SELECT count(*) AS total FROM quotes WHERE received_at > ?');
   const byEmail = db.prepare('SELECT count(*) AS total FROM quotes WHERE email = ? AND received_at > ?');
   const insert = db.prepare('INSERT INTO quotes (id, email, received_at, payload) VALUES (?, ?, ?, ?)');
   const enqueue = db.prepare("INSERT INTO quote_mail (quote_id, kind) VALUES (?, 'tienda'), (?, 'cliente')");
   const due = db.prepare(`
     SELECT quote_id, kind, attempts, payload FROM quote_mail JOIN quotes ON quotes.id = quote_mail.quote_id
-    WHERE sent = 0 AND (next_attempt IS NULL OR next_attempt <= ?) ORDER BY quotes.received_at LIMIT 10
+    WHERE EXISTS (SELECT 1 FROM verified_quotes WHERE verified_quotes.quote_id = quote_mail.quote_id)
+      AND sent = 0 AND (next_attempt IS NULL OR next_attempt <= ?) ORDER BY quotes.received_at LIMIT 10
   `);
   const sent = db.prepare('UPDATE quote_mail SET sent = 1 WHERE quote_id = ? AND kind = ?');
   const retry = db.prepare('UPDATE quote_mail SET attempts = ?, next_attempt = ? WHERE quote_id = ? AND kind = ?');
@@ -68,9 +71,10 @@ export async function openQuotes(directory, { key, sender, recipient, base }) {
   function accept(quote) {
     db.exec('BEGIN IMMEDIATE');
     try {
-      if (existing.get(quote.id)) {
+      const previous = existing.get(quote.id, quote.id);
+      if (previous) {
         db.exec('COMMIT');
-        return true;
+        return Boolean(previous.verified);
       }
       const now = Date.now();
       if (count.get(new Date(now - 600000).toISOString()).total >= 30 ||
@@ -79,6 +83,7 @@ export async function openQuotes(directory, { key, sender, recipient, base }) {
         return false;
       }
       insert.run(quote.id, quote.email, new Date(now).toISOString(), JSON.stringify(quote));
+      markVerified.run(quote.id);
       enqueue.run(quote.id, quote.id);
       db.exec('COMMIT');
       return true;

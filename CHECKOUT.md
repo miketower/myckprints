@@ -103,3 +103,12 @@ curl -fsS https://myckprints.com/api/checkout/config
 La respuesta debe incluir `"mode":"live"` y `true` para cada proveedor configurado. Esto confirma la configuración local. Completa una compra real controlada por cada proveedor habilitado y revisa el total, el pago confirmado, el panel, los diseños, el envío y los avisos. Coordina cualquier devolución desde el panel de la pasarela. Las devoluciones y disputas se gestionan en el proveedor. Si quieres aceptar OXXO, comprueba que Checkout Pro lo ofrezca para tu cuenta y que el pedido permanezca pendiente hasta que el pago se acredite.
 
 Para volver a las pruebas, configura `CHECKOUT_MODE=sandbox`, conserva las variables de prueba y reinicia el servicio. Los pedidos reales se conservan en su directorio separado.
+
+Para habilitar el formulario, crea un widget **Managed** en Cloudflare Turnstile y autoriza el dominio del sitio. El dominio debe coincidir con el host de `CHECKOUT_BASE_URL`. Añade al archivo `/etc/myckprints.env`:
+
+```dotenv
+QUOTES_TURNSTILE_SITE_KEY="TU_SITE_KEY"
+QUOTES_TURNSTILE_SECRET_KEY="TU_SECRET_KEY"
+```
+
+Reinicia con `sudo systemctl restart myckprints`. Sin ambas claves, el formulario dirige al cliente a WhatsApp. Esto solo afecta a las cotizaciones. Los correos pendientes de solicitudes anteriores a la verificación se conservan en SQLite y quedan fuera de los reintentos automáticos.

@@ -43,7 +43,30 @@ const quotes = await openQuotes(dataDir, {
   recipient: process.env.QUOTES_EMAIL_TO || 'hello@monstercloudhub.com',
   base,
 });
+const turnstileSiteKey = process.env.QUOTES_TURNSTILE_SITE_KEY;
+const turnstileSecret = process.env.QUOTES_TURNSTILE_SECRET_KEY;
+const quotesAvailable = Boolean(quotes.configured && turnstileSiteKey && turnstileSecret);
+
+async function verifyQuoteChallenge(token, id) {
+  if (typeof token !== 'string' || !token || token.length > 2048) return false;
+  try {
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body: new URLSearchParams({ secret: turnstileSecret, response: token, idempotency_key: id }),
+      signal: AbortSignal.timeout(6000),
+      redirect: 'error',
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const result = await response.json();
+    return result.success === true && result.hostname === base.hostname && result.action === 'cotizacion';
+  } catch (error) {
+    console.warn('Verificación de cotizaciones:', error.name);
+    throw new CheckoutError(503, 'No pudimos verificar tu solicitud. Intenta de nuevo o escríbenos por WhatsApp.');
+  }
+}
+
 function sendQuoteEmails() {
+  if (!quotesAvailable) return;
   quotes.flush().catch((error) => console.error('Correos de cotización:', error.message));
 }
 
@@ -476,12 +499,18 @@ async function handle(request, response) {
       emailConfigured: alerts.configured, mode,
     });
   }
+  if (pathname === '/api/cotizaciones/config' && request.method === 'GET') {
+    return json(response, 200, { siteKey: quotesAvailable ? turnstileSiteKey : null });
+  }
   if (pathname === '/api/cotizaciones' && request.method === 'POST') {
     const input = await readJson(request);
     if (input?.website) return json(response, 202, { received: true });
     const quote = validateQuote(input);
     if (!quote) throw new CheckoutError(400, 'Revisa el nombre, correo, producto y cantidad de tu solicitud.');
-    if (!quotes.configured) throw new CheckoutError(503, 'El correo de cotizaciones no está disponible. Escríbenos por WhatsApp.');
+    if (!quotesAvailable) throw new CheckoutError(503, 'El correo de cotizaciones no está disponible. Escríbenos por WhatsApp.');
+    if (!(await verifyQuoteChallenge(input.challengeToken, quote.id))) {
+      throw new CheckoutError(403, 'Completa la verificación y vuelve a enviar tu solicitud.');
+    }
     if (!quotes.accept(quote)) throw new CheckoutError(429, 'Hay demasiadas solicitudes. Intenta más tarde o escríbenos por WhatsApp.');
     sendQuoteEmails();
     return json(response, 202, { received: true });
